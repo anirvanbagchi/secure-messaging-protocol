@@ -410,3 +410,14 @@ Expected results:
 - Section 6: the attacker proxy logs connection errors instead of dropping them silently.
 - Section 7: Bob logs socket failures as `CONNECTION ERROR`, not `REJECTED`. `smp attacker` gained `--target-host` so it can forward to another container.
 - Tests: `tests/test_attacker.py` and `tests/test_cli.py` no longer use `pytest.importorskip`. A broken import now fails the run instead of skipping it.
+
+## 10. Additions after integration (orchestrator-owned)
+
+These modules were added after the original three-worker build. They depend on sections 2 to 7 but don't change those interfaces:
+
+- `chacha20poly1305.py`: RFC 8439 ChaCha20, Poly1305 and AEAD. `encrypt(key, nonce, plaintext, aad) -> (ciphertext, tag)`, and `decrypt(...)` raises `AuthenticationError`.
+- `kdf.py`: HKDF-SHA256 (RFC 5869) and `chain_step(chain_key) -> (message_key, next_chain_key)`.
+- `protocol_v2.py`: the same hello shape with `"version": 2`, plus `SessionV2` and `TagMismatchError` (a `ProtocolError`). It has the same `handshake_initiator` / `handshake_responder` signatures as section 4.
+- `leak.py`, `scenarios.py`, `report.py`, `demo.py`, `timing.py`, `logtee.py` and `viewer.py`: the demo runner, the reporting and the web viewer.
+- Section 6: `AttackMode.RECORD`, `run_proxy(..., leak_dir=None)`, and v2-aware `tamper_frame`.
+- Section 7: `run_alice(..., version=1, leak_after=None, leak_dir=None)`. `run_bob_connection` detects v1 or v2 from the first frame, and its handshake log line now reads `(v<N>, session <id>)`.
