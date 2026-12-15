@@ -1,0 +1,17 @@
+*
+!pyproject.toml
+!requirements.txt
+!src
+!tests
+!docker
+secure-password-manager
+.venv
+.git
+keys
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/*.egg-info
+**/.DS_Store
+**/*.priv.json
+**/*.pub.json
