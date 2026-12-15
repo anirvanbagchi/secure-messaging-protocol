@@ -12,6 +12,7 @@ A small end-to-end secure messaging protocol written from scratch in Python 3.11
 - [Running locally](#running-locally)
 - [Running the demos](#running-the-demos)
 - [Docker](#docker)
+- [Web viewer](#web-viewer)
 - [Deploying on Dokploy](#deploying-on-dokploy)
 - [Tests](#tests)
 
@@ -25,6 +26,8 @@ src/smp/
   channel.py    length-prefixed TCP framing on localhost
   attacker.py   man-in-the-middle proxy: passive, tamper, replay
   cli.py        smp keygen | bob | alice | attacker
+  logtee.py     copies demo output to stdout and to a JSONL file for the viewer
+  viewer.py     read-only web page that shows the latest demo run (plus viewer_static/)
 tests/          pytest suite (unit, integration, and CLI subprocess tests)
 docker/         container entrypoint scripts for the scripted demo
 CONTRACT.md     the interface contract the modules were built against
@@ -219,7 +222,7 @@ smp attacker --mode {passive,tamper,replay} [--host 127.0.0.1] [--listen-port 90
 
 ## Docker
 
-`docker-compose.yml` runs the whole demo as four services on an **internal-only** Docker network:
+`docker-compose.yml` runs the demo as four services on an **internal-only** Docker network, plus a read-only web viewer:
 
 | Service | What it does | Network | Keys it can see |
 |---|---|---|---|
@@ -227,10 +230,12 @@ smp attacker --mode {passive,tamper,replay} [--host 127.0.0.1] [--listen-port 90
 | `bob` | `smp bob` on port 9000, serving connections in a loop | `smp-internal` | Bob's private key, Alice's public key |
 | `attacker` | Four proxies in front of `bob:9000`: passive on 9101, tamper on 9102, tamper with hash recompute on 9103, replay on 9104 | `smp-internal` | none |
 | `alice` | Runs the scripted demo (stages 1 to 4), then idles | `smp-internal` | Alice's private key, Bob's public key |
+| `viewer` | Serves the [web viewer](#web-viewer) on port 8080 | `default` only, not `smp-internal` | none (reads the `demo-logs` volume read-only) |
 
 How the containers are locked down:
 
-- No `ports:` anywhere, and no web UI.
+- No `ports:` anywhere. The viewer only declares `expose: 8080`, so nothing is published until you attach a domain to it (or use the local override below).
+- The viewer isn't on `smp-internal`, so it can't reach Bob, Alice or the attacker. It only reads the `demo-logs` volume, mounted read-only.
 - `smp-internal` is declared `internal: true`, so the containers have no route to the internet and nothing outside Docker can reach them.
 - `keygen` runs with `network_mode: none`.
 - Images are based on `python:3.12-slim` and run as a non-root `smp` user (uid 10001).
@@ -242,7 +247,14 @@ Run the scripted demo locally:
 ```bash
 docker compose up --build -d
 docker compose logs -f alice bob attacker   # Ctrl-C to stop following
-docker compose down -v                      # stop and remove the key volumes
+docker compose down -v                      # stop and remove the key and log volumes
+```
+
+To open the viewer locally as well, add the override file, which publishes it on `127.0.0.1:8080` only:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.local.yml up --build -d
+open http://127.0.0.1:8080
 ```
 
 The demo runs once in this order:
@@ -278,26 +290,90 @@ docker build --target test -t smp-test .
 docker run --rm smp-test
 ```
 
+## Web viewer
+
+`python -m smp.viewer` serves one read-only page showing the most recent demo run:
+
+- a **verdict** (waiting, running, pass, or fail)
+- a **scoreboard** with, for each stage, the outcomes Bob should log, the outcomes he did log, and pass or fail
+- a **timeline** per stage, with Alice, Bob and the attacker's lines interleaved in order. Delivered messages are green, blocked ones red, and attacker actions are marked.
+
+It refreshes every 2 seconds while the demo runs, then every 15 seconds.
+
+How the data gets there: each container's script pipes its output through `python -m smp.logtee <name> /logs`. That prints every line as normal, so Dokploy's log viewer still works, and also appends it with a timestamp to `/logs/<name>.jsonl` on the `demo-logs` volume. `keygen` clears the old files on every deploy, so the page always shows the latest run.
+
+What the viewer can and can't do:
+
+- It only answers `GET` / `HEAD` for `/`, `/app.js`, `/app.css`, `/api/report` and `/healthz`. Everything else gets `404`, or `405` for other methods.
+- It never touches the protocol. It has no keys and no route to Bob.
+- It sends a strict Content-Security-Policy (no inline script, `connect-src 'self'`), plus `nosniff`, `DENY` framing and `no-referrer`. Log text is rendered with `textContent`, never as HTML.
+- What a visitor sees is exactly what the containers logged: demo plaintexts accepted by Bob, ciphertext prefixes, session ids and DH public values. No private key material is ever logged.
+
 ## Deploying on Dokploy
 
-The compose file is built to deploy as is. Dokploy only adds networks and labels when you attach a domain or enable Isolated Deployments. **Do neither**, so the demo stays unreachable from the internet.
+### 1. Create the compose service
 
 1. In Dokploy, open (or create) a **Project** and click **Create Service → Compose**.
 2. Choose Compose Type **Docker Compose**, not Stack, because Stack mode does not support `build:`.
 3. Under **Provider**, pick one:
-   - **GitHub**: select the `secure-messaging-protocol` repository and the `main` branch. This needs the Dokploy GitHub app connected to your account.
-   - **Git**: use the repository URL `https://github.com/anirvanbagchi/secure-messaging-protocol.git` with branch `main`. No credentials are needed for a public repo.
+   - **Git**: repository URL `https://github.com/anirvanbagchi/secure-messaging-protocol.git`, branch `main`. No credentials are needed for a public repo.
+   - **GitHub**: select the `secure-messaging-protocol` repository and branch `main`. This needs the Dokploy GitHub app connected to your account.
 4. Set **Compose Path** to `./docker-compose.yml` and **Save**.
-5. Leave **Domains** empty and leave **Isolated Deployments** off. Don't add ports.
-6. Click **Deploy**. The **Deployments** tab (`d`) shows the image build in progress.
-7. Watch the demo in the **Logs** tab (`l`). Pick the container you want:
-   - **alice**: stage banners (`STAGE 1/4 NORMAL EXCHANGE` ... `DEMO COMPLETE`) and what each stage should produce.
-   - **bob**: handshakes plus `ACCEPTED` and `REJECTED HashMismatchError / BadSignatureError / ReplayError`.
-   - **attacker**: what the man in the middle saw and did, which is only ciphertext.
-   - **keygen**: confirms fresh keys were generated for this deploy. It exits with code 0 when done, which is expected.
-8. To run the demo again, click **Deploy** again. Keys are regenerated each time. To stop it, use **Stop** on the service's **General** tab (`g`). When deleting the service, tick the option to delete volumes if you also want the key volumes removed.
+5. Leave **Isolated Deployments** off and don't add any ports.
 
-**Checking that nothing is exposed.** In Dokploy, open the **Domains** tab and confirm it's empty. Then use **Preview Compose**: it shows exactly what Dokploy will run, and it should match `docker-compose.yml` with no `ports:` and no `dokploy-network`. On the server, `docker ps` should show an empty PORTS column for the `bob`, `alice` and `attacker` containers.
+### 2. Point the domain at the server
+
+At the DNS provider for `jmistry.com`, add a record for `ab2`:
+
+| Type | Name | Value |
+|---|---|---|
+| `A` | `ab2` | your Dokploy server's public IPv4 address |
+| `AAAA` (optional) | `ab2` | the server's IPv6 address, if it has one |
+
+If the zone is on Cloudflare, set the record to **DNS only** (grey cloud) for the first deploy so Let's Encrypt can issue the certificate. You can switch it to proxied afterwards, with SSL mode **Full (strict)**. Check with `dig +short ab2.jmistry.com`, which should print the server IP.
+
+### 3. Attach the domain to the viewer only
+
+In the compose service, open the **Domains** tab (`u`) and add a domain:
+
+| Field | Value |
+|---|---|
+| Service Name | `viewer` |
+| Host | `ab2.jmistry.com` |
+| Path | `/` |
+| Container Port | `8080` |
+| HTTPS | on |
+| Certificate | Let's Encrypt |
+
+Add a domain **only** for `viewer`. Never add one for `bob`, `alice`, `attacker` or `keygen`. Dokploy adds its Traefik labels and `dokploy-network` only to the service the domain points at. The other services stay on the internal-only `smp-internal` network, which the viewer isn't part of.
+
+### 4. Deploy
+
+Click **Deploy** (on the **General** tab). The **Deployments** tab (`d`) shows the build. When it finishes:
+
+- `keygen` exits with code 0. That's expected.
+- After about 20 seconds, `https://ab2.jmistry.com` shows all five stages as **Pass** and the verdict **pass**.
+- The **Logs** tab (`l`) still shows each container's raw output: `alice` for stage banners, `bob` for `ACCEPTED`/`REJECTED`, `attacker` for what the man in the middle did, and `viewer` for HTTP access lines.
+
+### 5. Check that only the viewer is reachable
+
+- **Domains → Preview Compose** should show Traefik labels and `dokploy-network` on `viewer` only. There should be no `ports:` on any service.
+- On the server, `docker ps` should show an empty PORTS column for every container.
+- `curl -I https://ab2.jmistry.com` should return `200` with the `Content-Security-Policy` header.
+- `curl -X POST https://ab2.jmistry.com/` should return `405`.
+
+### Rerun, stop, remove
+
+- **Rerun the demo:** click **Deploy** again. Keys and logs are regenerated, and the page resets and fills in again.
+- **Take the page offline but keep the demo:** delete the domain in the **Domains** tab and redeploy.
+- **Stop:** use **Stop** on the **General** tab.
+- **Delete:** tick the delete-volumes option to also remove the key and log volumes.
+
+### Troubleshooting
+
+- **Certificate not issued, or a browser warning:** the DNS record isn't pointing at the server yet, or Cloudflare is proxying it during issuance. Fix DNS, then redeploy or re-save the domain.
+- **404 from Traefik:** the domain is attached to the wrong service or port. It must be `viewer` on port `8080`.
+- **Page says "waiting" forever:** open the `alice` and `keygen` logs. `keygen` must have exited with code 0 before the others start.
 
 ## Tests
 
@@ -311,6 +387,7 @@ The suite covers:
 - **Integration tests** that run Alice, Bob and the attacker over real sockets in every mode.
 - **CLI tests** that run `python -m smp` as separate processes.
 - **Extra cases:** cross-session replay, impostor handshake, and a connection reset being reported as an error rather than a clean close.
+- **Viewer tests:** the report builder (pass, fail, running, plaintext leak), the log tee, the HTTP endpoints and headers, and a real protocol run that is fed through the viewer.
 
 The suite runs with no skipped tests.
 
