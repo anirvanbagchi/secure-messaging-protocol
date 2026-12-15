@@ -1,0 +1,67 @@
+x-smp: &smp
+  build:
+    context: .
+    target: runtime
+  init: true
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  tmpfs:
+    - /tmp
+
+services:
+  keygen:
+    <<: *smp
+    command: ["/app/docker/keygen.sh"]
+    network_mode: none
+    restart: "no"
+    volumes:
+      - alice-keys:/keygen/alice
+      - bob-keys:/keygen/bob
+
+  bob:
+    <<: *smp
+    command: ["/app/docker/bob.sh"]
+    restart: unless-stopped
+    depends_on:
+      keygen:
+        condition: service_completed_successfully
+    networks:
+      - smp-internal
+    volumes:
+      - bob-keys:/keys:ro
+
+  attacker:
+    <<: *smp
+    command: ["/app/docker/attacker.sh"]
+    restart: unless-stopped
+    depends_on:
+      - bob
+    networks:
+      - smp-internal
+
+  alice:
+    <<: *smp
+    command: ["/app/docker/alice-demo.sh"]
+    restart: "no"
+    depends_on:
+      keygen:
+        condition: service_completed_successfully
+      bob:
+        condition: service_started
+      attacker:
+        condition: service_started
+    networks:
+      - smp-internal
+    volumes:
+      - alice-keys:/keys:ro
+
+networks:
+  smp-internal:
+    internal: true
+
+volumes:
+  alice-keys:
+  bob-keys:
