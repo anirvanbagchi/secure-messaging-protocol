@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Live demo of a hand-rolled secure messaging protocol under attack: eavesdropping, tampering, replay and key leaks, comparing a naive v1 with an authenticated-encryption v2.">
 <title>Secure messaging protocol: live attack demo</title>
 <link rel="stylesheet" href="/app.css">
 <script src="/app.js" defer></script>
@@ -12,26 +13,39 @@
   <div class="wrap">
     <p class="eyebrow">secure-messaging-protocol</p>
     <h1>Live attack demo</h1>
-    <p class="lede">Alice sends signed, encrypted messages to Bob. An attacker sits between them and tries to read, tamper with, and replay the traffic. This page shows what each party logged during the most recent deploy.</p>
-    <p class="warning" role="note"><strong>For learning only.</strong> The RSA, Diffie-Hellman and protocol code are hand-rolled and unaudited. This page is a read-only view of logs; the protocol itself is not reachable from the internet.</p>
+    <p class="lede">Alice sends messages to Bob through an attacker who tries to read, tamper with, replay and decrypt them. Every attack runs twice: against <strong>v1</strong> (SHA-256 hash plus RSA signature, one session key) and <strong>v2</strong> (ChaCha20-Poly1305 authenticated encryption with a key ratchet).</p>
+    <p class="warning" role="note"><strong>For learning only.</strong> All crypto here is hand-rolled and unaudited. This page only reads logs and queues runs; the protocol itself is not reachable from the internet.</p>
   </div>
 </header>
 
 <main class="wrap">
-  <section class="status-bar" aria-live="polite">
-    <span id="verdict" class="pill pill-waiting">Loading</span>
-    <span id="verdict-text" class="status-text">Fetching the latest run.</span>
-    <span id="updated" class="status-meta"></span>
+  <section class="panel" aria-labelledby="controls-title">
+    <div class="panel-row">
+      <h2 id="controls-title" class="panel-title">Run</h2>
+      <span id="runner-status" class="status-meta" aria-live="polite"></span>
+    </div>
+    <div id="run-buttons" class="button-row" role="group" aria-label="Start a run"></div>
+    <p id="run-message" class="run-message" aria-live="polite"></p>
+    <div class="panel-row history-row">
+      <label for="run-select" class="history-label">Showing</label>
+      <select id="run-select"></select>
+      <span id="verdict" class="pill pill-waiting">loading</span>
+      <span id="verdict-text" class="status-text" aria-live="polite"></span>
+    </div>
   </section>
 
-  <section aria-labelledby="scoreboard-title">
-    <h2 id="scoreboard-title">Scoreboard</h2>
+  <section aria-labelledby="matrix-title">
+    <h2 id="matrix-title">v1 vs v2</h2>
     <div class="table-scroll">
-      <table class="scoreboard">
+      <table class="matrix">
         <thead>
-          <tr><th scope="col">Stage</th><th scope="col">Expected at Bob</th><th scope="col">Observed at Bob</th><th scope="col">Result</th></tr>
+          <tr>
+            <th scope="col">Attack</th>
+            <th scope="col">v1: SHA-256 hash + RSA signature, single session key</th>
+            <th scope="col">v2: ChaCha20-Poly1305 + HMAC key ratchet</th>
+          </tr>
         </thead>
-        <tbody id="scoreboard-body"></tbody>
+        <tbody id="matrix-body"></tbody>
       </table>
     </div>
   </section>
@@ -46,14 +60,46 @@
       <span class="legend-sep"></span>
       <span class="kind-sample kind-accepted">delivered</span>
       <span class="kind-sample kind-rejected">blocked</span>
-      <span class="kind-sample kind-attack">attack action</span>
+      <span class="kind-sample kind-exposed">read by attacker</span>
+      <span class="kind-sample kind-protected">still protected</span>
     </div>
     <details id="setup" class="stage-card setup-card">
-      <summary><span class="stage-title">Setup: fresh keys and services starting</span><span id="setup-count" class="stage-count"></span></summary>
+      <summary><span class="stage-title">Setup</span><span id="setup-count" class="stage-count"></span></summary>
       <ol id="setup-lines" class="log"></ol>
     </details>
     <div id="stages"></div>
     <div id="finish"></div>
+  </section>
+
+  <section aria-labelledby="timing-title">
+    <h2 id="timing-title">Lesson: timing side channels</h2>
+    <p class="section-intro">Code that does more work for some secrets than others leaks those secrets through time. These numbers were measured on this server when the demo started.</p>
+    <div class="table-scroll">
+      <table class="timing">
+        <thead>
+          <tr><th scope="col">Operation</th><th scope="col">Case A</th><th scope="col">Case B</th><th scope="col">B / A</th><th scope="col">What it shows</th></tr>
+        </thead>
+        <tbody id="timing-body"><tr><td colspan="5" class="muted">Waiting for the first measurement.</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="compare-title">
+    <h2 id="compare-title">What changed from v1 to v2</h2>
+    <div class="table-scroll">
+      <table class="compare">
+        <thead><tr><th scope="col">Property</th><th scope="col">v1</th><th scope="col">v2</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Handshake</th><td>RSA-signed Diffie-Hellman (group 14)</td><td>Same, and the signature also covers the protocol version, so it cannot be downgraded</td></tr>
+          <tr><th scope="row">Key derivation</th><td>SHA-256(salt || shared secret)</td><td>HKDF-SHA256 bound to the handshake transcript, separate keys per direction</td></tr>
+          <tr><th scope="row">Encryption</th><td>XOR with a SHA-256 keystream</td><td>ChaCha20 (RFC 8439)</td></tr>
+          <tr><th scope="row">Integrity</th><td>Unkeyed SHA-256 hash (anyone can recompute it) plus an RSA signature per message</td><td>Poly1305 tag keyed by a per-message key; header is authenticated data</td></tr>
+          <tr><th scope="row">Replay</th><td>Sequence number and nonce cache</td><td>Sequence number; keys are used once and deleted</td></tr>
+          <tr><th scope="row">Key compromise</th><td>One key per session: a leak exposes every message</td><td>HMAC chain ratchet: a leak exposes later messages only</td></tr>
+          <tr><th scope="row">Deniability</th><td>None: per-message signatures prove authorship to anyone</td><td>Better: only the handshake is signed</td></tr>
+        </tbody>
+      </table>
+    </div>
   </section>
 </main>
 
