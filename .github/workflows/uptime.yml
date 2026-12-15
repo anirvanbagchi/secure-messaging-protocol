@@ -1,0 +1,37 @@
+name: uptime
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SITE_URL: ${{ vars.SITE_URL || 'https://ab2.jmistry.com' }}
+    steps:
+      - name: health endpoint
+        run: curl -fsS --retry 3 --retry-delay 10 --max-time 15 "$SITE_URL/healthz"
+      - name: demo verdict
+        run: |
+          curl -fsS --retry 3 --retry-delay 10 --max-time 15 "$SITE_URL/api/report" -o report.json
+          python3 - <<'PY'
+          import json
+          report = json.load(open("report.json"))
+          verdict = report.get("verdict")
+          print("verdict:", verdict)
+          if verdict not in ("pass", "running"):
+              raise SystemExit(f"unexpected verdict {verdict!r}")
+          PY
+      - name: security headers
+        run: |
+          curl -fsS -D headers.txt -o /dev/null --max-time 15 "$SITE_URL/"
+          for h in strict-transport-security content-security-policy x-frame-options x-content-type-options referrer-policy permissions-policy; do
+            grep -qi "^$h:" headers.txt || { echo "missing $h"; exit 1; }
+          done
+          echo "all security headers present"
