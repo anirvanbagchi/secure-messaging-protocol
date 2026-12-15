@@ -306,7 +306,16 @@ What the viewer can and can't do:
 
 - It only answers `GET` / `HEAD` for `/`, `/app.js`, `/app.css`, `/api/report` and `/healthz`. Everything else gets `404`, or `405` for other methods.
 - It never touches the protocol. It has no keys and no route to Bob.
-- It sends a strict Content-Security-Policy (no inline script, `connect-src 'self'`), plus `nosniff`, `DENY` framing and `no-referrer`. Log text is rendered with `textContent`, never as HTML.
+- Every response, including 404s and 405s, carries the six headers securityheaders.com grades:
+  - `Strict-Transport-Security`
+  - a strict `Content-Security-Policy` with no `unsafe-inline` or `unsafe-eval`
+  - `X-Frame-Options: DENY`
+  - `X-Content-Type-Options: nosniff`
+  - `Referrer-Policy: no-referrer`
+  - a deny-all `Permissions-Policy`
+
+  It also sends cross-origin isolation headers and no `Server` header. `tests/test_viewer.py` checks all of these on every response.
+- Log text is rendered with `textContent`, never as HTML.
 - What a visitor sees is exactly what the containers logged: demo plaintexts accepted by Bob, ciphertext prefixes, session ids and DH public values. No private key material is ever logged.
 
 ## Deploying on Dokploy

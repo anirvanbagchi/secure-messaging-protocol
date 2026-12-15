@@ -180,13 +180,15 @@ _STATIC = {
 }
 
 _SECURITY_HEADERS = {
-    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "X-Frame-Options": "DENY",
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Resource-Policy": "same-origin",
-    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Cross-Origin-Embedder-Policy": "require-corp",
+    "Permissions-Policy": "accelerometer=(), autoplay=(), camera=(), display-capture=(), encrypted-media=(), fullscreen=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), midi=(), payment=(), picture-in-picture=(), publickey-credentials-get=(), screen-wake-lock=(), sync-xhr=(), usb=(), xr-spatial-tracking=()",
 }
 
 
@@ -202,13 +204,21 @@ class ViewerHandler(BaseHTTPRequestHandler):
         self.logs_dir = logs_dir
         super().__init__(*args, **kwargs)
 
+    def send_header(self, keyword: str, value: str) -> None:
+        if keyword.lower() == "server":
+            return
+        super().send_header(keyword, value)
+
+    def end_headers(self) -> None:
+        for key, value in _SECURITY_HEADERS.items():
+            super().send_header(key, value)
+        super().end_headers()
+
     def _send(self, status: HTTPStatus, body: bytes, content_type: str, cache: str, head: bool) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", cache)
-        for key, value in _SECURITY_HEADERS.items():
-            self.send_header(key, value)
         self.end_headers()
         if not head:
             self.wfile.write(body)

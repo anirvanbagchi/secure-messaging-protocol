@@ -218,6 +218,33 @@ def test_http_report_reflects_logs(served):
     assert report["verdict"] == "pass"
 
 
+GRADED_HEADERS = (
+    "Strict-Transport-Security",
+    "Content-Security-Policy",
+    "X-Frame-Options",
+    "X-Content-Type-Options",
+    "Referrer-Policy",
+    "Permissions-Policy",
+)
+
+
+@pytest.mark.parametrize(("path", "method"), [("/", "GET"), ("/app.js", "GET"), ("/api/report", "GET"), ("/healthz", "HEAD"), ("/missing", "GET"), ("/", "POST")])
+def test_every_response_has_a_plus_headers(served, path, method):
+    base, _ = served
+    _, headers, _ = _get(base + path, method=method)
+    lowered = {k.lower(): v for k, v in headers.items()}
+    for name in GRADED_HEADERS:
+        assert lowered.get(name.lower()), f"{name} missing on {method} {path}"
+    csp = lowered["content-security-policy"]
+    assert "unsafe-inline" not in csp and "unsafe-eval" not in csp and "*" not in csp
+    max_age = int(lowered["strict-transport-security"].split("max-age=")[1].split(";")[0])
+    assert max_age >= 31536000
+    assert lowered["x-frame-options"] == "DENY"
+    assert lowered["x-content-type-options"] == "nosniff"
+    assert lowered["referrer-policy"] == "no-referrer"
+    assert "server" not in lowered
+
+
 def test_http_rejects_other_methods_and_paths(served):
     base, _ = served
     assert _get(base + "/healthz")[0] == 200
