@@ -241,6 +241,27 @@ def test_http_pages(served):
     for path, kind in (("/app.js", "text/javascript"), ("/app.css", "text/css")):
         status, headers, body = _call(base + path)
         assert status == 200 and headers["Content-Type"].startswith(kind) and body
+    for name in ("fira-code", "fira-sans-400", "fira-sans-500", "fira-sans-600"):
+        status, headers, body = _call(base + f"/fonts/{name}.woff2")
+        assert status == 200 and headers["Content-Type"] == "font/woff2" and body[:4] == b"wOF2"
+        assert "max-age" in headers["Cache-Control"]
+    assert _call(base + "/fonts/OFL-FiraSans.txt")[0] == 404
+    assert _call(base + "/fonts/../app.js")[0] == 404
+
+
+def test_page_references_only_served_assets(served):
+    base, _, _ = served
+    html = _call(base + "/")[2].decode()
+    css = _call(base + "/app.css")[2].decode()
+    import re
+
+    refs = set(re.findall(r'(?:href|src)="(/[^"#]*)"', html)) | set(re.findall(r'url\("(/[^"]+)"\)', css))
+    assert refs
+    for ref in refs:
+        assert _call(base + ref)[0] == 200, ref
+    uses = set(re.findall(r'href="#(i-[a-z-]+)"', html)) | {f"i-{m}" for m in re.findall(r'icon\("([a-z-]+)"', _call(base + "/app.js")[2].decode())}
+    symbols = set(re.findall(r'<symbol id="(i-[a-z-]+)"', html))
+    assert uses <= symbols, uses - symbols
 
 
 def test_http_report_follows_runs(served):
@@ -344,6 +365,7 @@ def test_every_response_has_a_plus_headers(served, path, method):
         assert lowered.get(name.lower()), f"{name} missing on {method} {path}"
     csp = lowered["content-security-policy"]
     assert "unsafe-inline" not in csp and "unsafe-eval" not in csp and "*" not in csp
+    assert "font-src 'self'" in csp
     assert int(lowered["strict-transport-security"].split("max-age=")[1].split(";")[0]) >= 31536000
     assert lowered["x-frame-options"] == "DENY"
     assert lowered["x-content-type-options"] == "nosniff"

@@ -3,108 +3,203 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Live demo of a hand-rolled secure messaging protocol under attack: eavesdropping, tampering, replay and key leaks, comparing a naive v1 with an authenticated-encryption v2.">
-<title>Secure messaging protocol: live attack demo</title>
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#07090a">
+<meta name="description" content="Live lab: a hand-rolled secure messaging protocol under attack. Eavesdropping, tampering, forgery, replay and key leaks, run against a naive v1 and an authenticated-encryption v2.">
+<title>SMP Attack Lab: secure messaging under live attack</title>
+<link rel="preload" href="/fonts/fira-sans-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/fira-code.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/app.css">
 <script src="/app.js" defer></script>
 </head>
 <body>
-<header class="page-header">
-  <div class="wrap">
-    <p class="eyebrow">secure-messaging-protocol</p>
-    <h1>Live attack demo</h1>
-    <p class="lede">Alice sends messages to Bob through an attacker who tries to read, tamper with, replay and decrypt them. Every attack runs twice: against <strong>v1</strong> (SHA-256 hash plus RSA signature, one session key) and <strong>v2</strong> (ChaCha20-Poly1305 authenticated encryption with a key ratchet).</p>
-    <p class="warning" role="note"><strong>For learning only.</strong> All crypto here is hand-rolled and unaudited. This page only reads logs and queues runs; the protocol itself is not reachable from the internet.</p>
+<a class="skip-link" href="#main">Skip to content</a>
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+  <symbol id="i-arrow-right" viewBox="0 0 256 256"><path d="M221.66,133.66l-72,72a8,8,0,0,1-11.32-11.32L196.69,136H40a8,8,0,0,1,0-16H196.69L138.34,61.66a8,8,0,0,1,11.32-11.32l72,72A8,8,0,0,1,221.66,133.66Z"/></symbol>
+  <symbol id="i-arrows-clockwise" viewBox="0 0 256 256"><path d="M224,48V96a8,8,0,0,1-8,8H168a8,8,0,0,1,0-16h28.69L182.06,73.37a79.56,79.56,0,0,0-56.13-23.43h-.45A79.52,79.52,0,0,0,69.59,72.71,8,8,0,0,1,58.41,61.27a96,96,0,0,1,135,.79L208,76.69V48a8,8,0,0,1,16,0ZM186.41,183.29a80,80,0,0,1-112.47-.66L59.31,168H88a8,8,0,0,0,0-16H40a8,8,0,0,0-8,8v48a8,8,0,0,0,16,0V179.31l14.63,14.63A95.43,95.43,0,0,0,130,222.06h.53a95.36,95.36,0,0,0,67.07-27.33,8,8,0,0,0-11.18-11.44Z"/></symbol>
+  <symbol id="i-broadcast" viewBox="0 0 256 256"><path d="M128,88a40,40,0,1,0,40,40A40,40,0,0,0,128,88Zm0,64a24,24,0,1,1,24-24A24,24,0,0,1,128,152Zm73.71,7.14a80,80,0,0,1-14.08,22.2,8,8,0,0,1-11.92-10.67,63.95,63.95,0,0,0,0-85.33,8,8,0,1,1,11.92-10.67,80.08,80.08,0,0,1,14.08,84.47ZM69,103.09a64,64,0,0,0,11.26,67.58,8,8,0,0,1-11.92,10.67,79.93,79.93,0,0,1,0-106.67A8,8,0,1,1,80.29,85.34,63.77,63.77,0,0,0,69,103.09ZM248,128a119.58,119.58,0,0,1-34.29,84,8,8,0,1,1-11.42-11.2,103.9,103.9,0,0,0,0-145.56A8,8,0,1,1,213.71,44,119.58,119.58,0,0,1,248,128ZM53.71,200.78A8,8,0,1,1,42.29,212a119.87,119.87,0,0,1,0-168,8,8,0,1,1,11.42,11.2,103.9,103.9,0,0,0,0,145.56Z"/></symbol>
+  <symbol id="i-check-circle" viewBox="0 0 256 256"><path d="M173.66,98.34a8,8,0,0,1,0,11.32l-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35A8,8,0,0,1,173.66,98.34ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z"/></symbol>
+  <symbol id="i-circle-notch" viewBox="0 0 256 256"><path d="M232,128a104,104,0,0,1-208,0c0-41,23.81-78.36,60.66-95.27a8,8,0,0,1,6.68,14.54C60.15,61.59,40,93.27,40,128a88,88,0,0,0,176,0c0-34.73-20.15-66.41-51.34-80.73a8,8,0,0,1,6.68-14.54C208.19,49.64,232,87,232,128Z"/></symbol>
+  <symbol id="i-clock-counter-clockwise" viewBox="0 0 256 256"><path d="M136,80v43.47l36.12,21.67a8,8,0,0,1-8.24,13.72l-40-24A8,8,0,0,1,120,128V80a8,8,0,0,1,16,0Zm-8-48A95.44,95.44,0,0,0,60.08,60.15C52.81,67.51,46.35,74.59,40,82V64a8,8,0,0,0-16,0v40a8,8,0,0,0,8,8H72a8,8,0,0,0,0-16H49c7.15-8.42,14.27-16.35,22.39-24.57a80,80,0,1,1,1.66,114.75,8,8,0,1,0-11,11.64A96,96,0,1,0,128,32Z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 256 256"><path d="M216,32H88a8,8,0,0,0-8,8V80H40a8,8,0,0,0-8,8V216a8,8,0,0,0,8,8H168a8,8,0,0,0,8-8V176h40a8,8,0,0,0,8-8V40A8,8,0,0,0,216,32ZM160,208H48V96H160Zm48-48H176V88a8,8,0,0,0-8-8H96V48H208Z"/></symbol>
+  <symbol id="i-detective" viewBox="0 0 256 256"><path d="M248,112H220.08l-47.5-65.41a16,16,0,0,0-25.31-.72l-12.85,14.9-.2.23a7.95,7.95,0,0,1-12.44,0l-.2-.23-12.85-14.9a16,16,0,0,0-25.31.72L35.92,112H8a8,8,0,0,0,0,16H248a8,8,0,0,0,0-16ZM96.34,56l.19.23,12.85,14.89a24,24,0,0,0,37.24,0l12.85-14.89c.06-.08.1-.15.17-.23l40.66,56H55.69ZM180,144a36,36,0,0,0-35.77,32H111.77a36,36,0,1,0-1.83,16h36.12A36,36,0,1,0,180,144ZM76,200a20,20,0,1,1,20-20A20,20,0,0,1,76,200Zm104,0a20,20,0,1,1,20-20A20,20,0,0,1,180,200Z"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 256 256"><path d="M247.31,124.76c-.35-.79-8.82-19.58-27.65-38.41C194.57,61.26,162.88,48,128,48S61.43,61.26,36.34,86.35C17.51,105.18,9,124,8.69,124.76a8,8,0,0,0,0,6.5c.35.79,8.82,19.57,27.65,38.4C61.43,194.74,93.12,208,128,208s66.57-13.26,91.66-38.34c18.83-18.83,27.3-37.61,27.65-38.4A8,8,0,0,0,247.31,124.76ZM128,192c-30.78,0-57.67-11.19-79.93-33.25A133.47,133.47,0,0,1,25,128,133.33,133.33,0,0,1,48.07,97.25C70.33,75.19,97.22,64,128,64s57.67,11.19,79.93,33.25A133.46,133.46,0,0,1,231.05,128C223.84,141.46,192.43,192,128,192Zm0-112a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Z"/></symbol>
+  <symbol id="i-hourglass-medium" viewBox="0 0 256 256"><path d="M200,75.64V40a16,16,0,0,0-16-16H72A16,16,0,0,0,56,40V76a16.07,16.07,0,0,0,6.4,12.8L114.67,128,62.4,167.2A16.07,16.07,0,0,0,56,180v36a16,16,0,0,0,16,16H184a16,16,0,0,0,16-16V180.36a16.09,16.09,0,0,0-6.35-12.77L141.27,128l52.38-39.6A16.05,16.05,0,0,0,200,75.64ZM72,40H184V75.64L178.23,80H77.33L72,76Zm56,78L98.67,96h58.4Zm56,98H72V180l48-36v24a8,8,0,0,0,16,0V144.08l48,36.28Z"/></symbol>
+  <symbol id="i-key" viewBox="0 0 256 256"><path d="M216.57,39.43A80,80,0,0,0,83.91,120.78L28.69,176A15.86,15.86,0,0,0,24,187.31V216a16,16,0,0,0,16,16H72a8,8,0,0,0,8-8V208H96a8,8,0,0,0,8-8V184h16a8,8,0,0,0,5.66-2.34l9.56-9.57A79.73,79.73,0,0,0,160,176h.1A80,80,0,0,0,216.57,39.43ZM224,98.1c-1.09,34.09-29.75,61.86-63.89,61.9H160a63.7,63.7,0,0,1-23.65-4.51,8,8,0,0,0-8.84,1.68L116.69,168H96a8,8,0,0,0-8,8v16H72a8,8,0,0,0-8,8v16H40V187.31l58.83-58.82a8,8,0,0,0,1.68-8.84A63.72,63.72,0,0,1,96,95.92c0-34.14,27.81-62.8,61.9-63.89A64,64,0,0,1,224,98.1ZM192,76a12,12,0,1,1-12-12A12,12,0,0,1,192,76Z"/></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 256 256"><path d="M224,48H32A16,16,0,0,0,16,64V192a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V64A16,16,0,0,0,224,48Zm0,144H32V64H224V192Zm-16-64a8,8,0,0,1-8,8H56a8,8,0,0,1,0-16H200A8,8,0,0,1,208,128Zm0-32a8,8,0,0,1-8,8H56a8,8,0,0,1,0-16H200A8,8,0,0,1,208,96ZM72,160a8,8,0,0,1-8,8H56a8,8,0,0,1,0-16h8A8,8,0,0,1,72,160Zm96,0a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,160Zm40,0a8,8,0,0,1-8,8h-8a8,8,0,0,1,0-16h8A8,8,0,0,1,208,160Z"/></symbol>
+  <symbol id="i-link-simple" viewBox="0 0 256 256"><path d="M165.66,90.34a8,8,0,0,1,0,11.32l-64,64a8,8,0,0,1-11.32-11.32l64-64A8,8,0,0,1,165.66,90.34ZM215.6,40.4a56,56,0,0,0-79.2,0L106.34,70.45a8,8,0,0,0,11.32,11.32l30.06-30a40,40,0,0,1,56.57,56.56l-30.07,30.06a8,8,0,0,0,11.31,11.32L215.6,119.6a56,56,0,0,0,0-79.2ZM138.34,174.22l-30.06,30.06a40,40,0,1,1-56.56-56.57l30.05-30.05a8,8,0,0,0-11.32-11.32L40.4,136.4a56,56,0,0,0,79.2,79.2l30.06-30.07a8,8,0,0,0-11.32-11.31Z"/></symbol>
+  <symbol id="i-lock-simple" viewBox="0 0 256 256"><path d="M208,80H176V56a48,48,0,0,0-96,0V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80ZM96,56a32,32,0,0,1,64,0V80H96ZM208,208H48V96H208V208Z"/></symbol>
+  <symbol id="i-lock-simple-open" viewBox="0 0 256 256"><path d="M208,80H96V56a32,32,0,0,1,32-32c15.37,0,29.2,11,32.16,25.59a8,8,0,0,0,15.68-3.18C171.32,24.15,151.2,8,128,8A48.05,48.05,0,0,0,80,56V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80Zm0,128H48V96H208V208Z"/></symbol>
+  <symbol id="i-pencil-simple" viewBox="0 0 256 256"><path d="M227.31,73.37,182.63,28.68a16,16,0,0,0-22.63,0L36.69,152A15.86,15.86,0,0,0,32,163.31V208a16,16,0,0,0,16,16H92.69A15.86,15.86,0,0,0,104,219.31L227.31,96a16,16,0,0,0,0-22.63ZM92.69,208H48V163.31l88-88L180.69,120ZM192,108.68,147.31,64l24-24L216,84.68Z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 256 256"><path d="M232.4,114.49,88.32,26.35a16,16,0,0,0-16.2-.3A15.86,15.86,0,0,0,64,39.87V216.13A15.94,15.94,0,0,0,80,232a16.07,16.07,0,0,0,8.36-2.35L232.4,141.51a15.81,15.81,0,0,0,0-27ZM80,215.94V40l143.83,88Z"/></symbol>
+  <symbol id="i-question" viewBox="0 0 256 256"><path d="M140,180a12,12,0,1,1-12-12A12,12,0,0,1,140,180ZM128,72c-22.06,0-40,16.15-40,36v4a8,8,0,0,0,16,0v-4c0-11,10.77-20,24-20s24,9,24,20-10.77,20-24,20a8,8,0,0,0-8,8v8a8,8,0,0,0,16,0v-.72c18.24-3.35,32-17.9,32-35.28C168,88.15,150.06,72,128,72Zm104,56A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z"/></symbol>
+  <symbol id="i-seal-warning" viewBox="0 0 256 256"><path d="M225.86,102.82c-3.77-3.94-7.67-8-9.14-11.57-1.36-3.27-1.44-8.69-1.52-13.94-.15-9.76-.31-20.82-8-28.51s-18.75-7.85-28.51-8c-5.25-.08-10.67-.16-13.94-1.52-3.56-1.47-7.63-5.37-11.57-9.14C146.28,23.51,138.44,16,128,16s-18.27,7.51-25.18,14.14c-3.94,3.77-8,7.67-11.57,9.14C88,40.64,82.56,40.72,77.31,40.8c-9.76.15-20.82.31-28.51,8S41,67.55,40.8,77.31c-.08,5.25-.16,10.67-1.52,13.94-1.47,3.56-5.37,7.63-9.14,11.57C23.51,109.72,16,117.56,16,128s7.51,18.27,14.14,25.18c3.77,3.94,7.67,8,9.14,11.57,1.36,3.27,1.44,8.69,1.52,13.94.15,9.76.31,20.82,8,28.51s18.75,7.85,28.51,8c5.25.08,10.67.16,13.94,1.52,3.56,1.47,7.63,5.37,11.57,9.14C109.72,232.49,117.56,240,128,240s18.27-7.51,25.18-14.14c3.94-3.77,8-7.67,11.57-9.14,3.27-1.36,8.69-1.44,13.94-1.52,9.76-.15,20.82-.31,28.51-8s7.85-18.75,8-28.51c.08-5.25.16-10.67,1.52-13.94,1.47-3.56,5.37-7.63,9.14-11.57C232.49,146.28,240,138.44,240,128S232.49,109.73,225.86,102.82Zm-11.55,39.29c-4.79,5-9.75,10.17-12.38,16.52-2.52,6.1-2.63,13.07-2.73,19.82-.1,7-.21,14.33-3.32,17.43s-10.39,3.22-17.43,3.32c-6.75.1-13.72.21-19.82,2.73-6.35,2.63-11.52,7.59-16.52,12.38S132,224,128,224s-9.15-4.92-14.11-9.69-10.17-9.75-16.52-12.38c-6.1-2.52-13.07-2.63-19.82-2.73-7-.1-14.33-.21-17.43-3.32s-3.22-10.39-3.32-17.43c-.1-6.75-.21-13.72-2.73-19.82-2.63-6.35-7.59-11.52-12.38-16.52S32,132,32,128s4.92-9.15,9.69-14.11,9.75-10.17,12.38-16.52c2.52-6.1,2.63-13.07,2.73-19.82.1-7,.21-14.33,3.32-17.43S70.51,56.9,77.55,56.8c6.75-.1,13.72-.21,19.82-2.73,6.35-2.63,11.52-7.59,16.52-12.38S124,32,128,32s9.15,4.92,14.11,9.69,10.17,9.75,16.52,12.38c6.1,2.52,13.07,2.63,19.82,2.73,7,.1,14.33.21,17.43,3.32s3.22,10.39,3.32,17.43c.1,6.75.21,13.72,2.73,19.82,2.63,6.35,7.59,11.52,12.38,16.52S224,124,224,128,219.08,137.15,214.31,142.11ZM120,136V80a8,8,0,0,1,16,0v56a8,8,0,0,1-16,0Zm20,36a12,12,0,1,1-12-12A12,12,0,0,1,140,172Z"/></symbol>
+  <symbol id="i-shield-check" viewBox="0 0 256 256"><path d="M208,40H48A16,16,0,0,0,32,56v56c0,52.72,25.52,84.67,46.93,102.19,23.06,18.86,46,25.26,47,25.53a8,8,0,0,0,4.2,0c1-.27,23.91-6.67,47-25.53C198.48,196.67,224,164.72,224,112V56A16,16,0,0,0,208,40Zm0,72c0,37.07-13.66,67.16-40.6,89.42A129.3,129.3,0,0,1,128,223.62a128.25,128.25,0,0,1-38.92-21.81C61.82,179.51,48,149.3,48,112l0-56,160,0ZM82.34,141.66a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35a8,8,0,0,1,11.32,11.32l-56,56a8,8,0,0,1-11.32,0Z"/></symbol>
+  <symbol id="i-shield-warning" viewBox="0 0 256 256"><path d="M120,136V96a8,8,0,0,1,16,0v40a8,8,0,0,1-16,0Zm8,48a12,12,0,1,0-12-12A12,12,0,0,0,128,184ZM224,56v56c0,52.72-25.52,84.67-46.93,102.19-23.06,18.86-46,25.27-47,25.53a8,8,0,0,1-4.2,0c-1-.26-23.91-6.67-47-25.53C57.52,196.67,32,164.72,32,112V56A16,16,0,0,1,48,40H208A16,16,0,0,1,224,56Zm-16,0L48,56l0,56c0,37.3,13.82,67.51,41.07,89.81A128.25,128.25,0,0,0,128,223.62a129.3,129.3,0,0,0,39.41-22.2C194.34,179.16,208,149.07,208,112Z"/></symbol>
+  <symbol id="i-timer" viewBox="0 0 256 256"><path d="M128,40a96,96,0,1,0,96,96A96.11,96.11,0,0,0,128,40Zm0,176a80,80,0,1,1,80-80A80.09,80.09,0,0,1,128,216ZM173.66,90.34a8,8,0,0,1,0,11.32l-40,40a8,8,0,0,1-11.32-11.32l40-40A8,8,0,0,1,173.66,90.34ZM96,16a8,8,0,0,1,8-8h48a8,8,0,0,1,0,16H104A8,8,0,0,1,96,16Z"/></symbol>
+  <symbol id="i-user" viewBox="0 0 256 256"><path d="M230.92,212c-15.23-26.33-38.7-45.21-66.09-54.16a72,72,0,1,0-73.66,0C63.78,166.78,40.31,185.66,25.08,212a8,8,0,1,0,13.85,8c18.84-32.56,52.14-52,89.07-52s70.23,19.44,89.07,52a8,8,0,1,0,13.85-8ZM72,96a56,56,0,1,1,56,56A56.06,56.06,0,0,1,72,96Z"/></symbol>
+  <symbol id="i-warning" viewBox="0 0 256 256"><path d="M236.8,188.09,149.35,36.22h0a24.76,24.76,0,0,0-42.7,0L19.2,188.09a23.51,23.51,0,0,0,0,23.72A24.35,24.35,0,0,0,40.55,224h174.9a24.35,24.35,0,0,0,21.33-12.19A23.51,23.51,0,0,0,236.8,188.09ZM222.93,203.8a8.5,8.5,0,0,1-7.48,4.2H40.55a8.5,8.5,0,0,1-7.48-4.2,7.59,7.59,0,0,1,0-7.72L120.52,44.21a8.75,8.75,0,0,1,15,0l87.45,151.87A7.59,7.59,0,0,1,222.93,203.8ZM120,144V104a8,8,0,0,1,16,0v40a8,8,0,0,1-16,0Zm20,36a12,12,0,1,1-12-12A12,12,0,0,1,140,180Z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 256 256"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"/></symbol>
+  <symbol id="i-x-circle" viewBox="0 0 256 256"><path d="M165.66,101.66,139.31,128l26.35,26.34a8,8,0,0,1-11.32,11.32L128,139.31l-26.34,26.35a8,8,0,0,1-11.32-11.32L116.69,128,90.34,101.66a8,8,0,0,1,11.32-11.32L128,116.69l26.34-26.35a8,8,0,0,1,11.32,11.32ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z"/></symbol>
+</svg>
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="/" aria-label="SMP Attack Lab home">
+      <svg class="icon icon-md" aria-hidden="true"><use href="#i-shield-check"></use></svg>
+      <span class="brand-name">SMP<span class="brand-sep">//</span>ATTACK&nbsp;LAB</span>
+    </a>
+    <div class="topbar-right">
+      <span id="live-badge" class="live-badge is-idle"><span class="live-dot" aria-hidden="true"></span><span id="live-text">connecting</span></span>
+      <button id="help-button" class="btn btn-ghost btn-icon" type="button" aria-haspopup="dialog" aria-keyshortcuts="?" aria-label="Keyboard shortcuts">
+        <svg class="icon" aria-hidden="true"><use href="#i-keyboard"></use></svg>
+      </button>
+    </div>
   </div>
 </header>
 
-<main class="wrap">
-  <section class="panel" aria-labelledby="controls-title">
-    <div class="panel-row">
-      <h2 id="controls-title" class="panel-title">Run</h2>
-      <span id="runner-status" class="status-meta" aria-live="polite"></span>
+<div class="wrap">
+  <section class="hero" aria-labelledby="hero-title">
+    <p class="eyebrow">secure-messaging-protocol</p>
+    <h1 id="hero-title">Secure messaging, under live attack.</h1>
+    <p class="lede">Alice sends messages to Bob through an attacker who reads, flips bits, forges checksums, replays traffic and steals a key mid-session. Every attack runs against <strong>v1</strong> (SHA-256 hash, RSA signatures, one session key) and <strong>v2</strong> (ChaCha20-Poly1305 with an HMAC key ratchet).</p>
+    <p class="notice"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-warning"></use></svg><span><strong>For learning only.</strong> All crypto here is hand-rolled and unaudited. This page reads logs and queues runs; the protocol itself is not reachable from the internet.</span></p>
+  </section>
+
+  <section class="console hud" aria-labelledby="console-title">
+    <div class="console-head">
+      <h2 id="console-title" class="console-title"><span class="prompt" aria-hidden="true">&gt;</span> run an attack</h2>
+      <p id="runner-status" class="console-status"></p>
     </div>
-    <div id="run-buttons" class="button-row" role="group" aria-label="Start a run"></div>
-    <p id="run-message" class="run-message" aria-live="polite"></p>
-    <div class="panel-row history-row">
-      <label for="run-select" class="history-label">Showing</label>
-      <select id="run-select"></select>
-      <span id="verdict" class="pill pill-waiting">loading</span>
-      <span id="verdict-text" class="status-text" aria-live="polite"></span>
+    <div id="run-buttons" class="run-buttons" role="group" aria-labelledby="console-title"></div>
+    <p id="announcer" class="run-message" role="status" aria-atomic="true"></p>
+    <div class="console-foot">
+      <label class="field-label" for="run-select">Showing run</label>
+      <div class="select-wrap">
+        <select id="run-select"></select>
+      </div>
+      <span id="verdict" class="pill pill-waiting"></span>
+      <button id="copy-link" class="btn btn-ghost" type="button">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="#i-link-simple"></use></svg><span>Copy link</span>
+      </button>
     </div>
   </section>
 
-  <section aria-labelledby="matrix-title">
-    <h2 id="matrix-title">v1 vs v2</h2>
-    <div class="table-scroll">
-      <table class="matrix">
-        <thead>
-          <tr>
-            <th scope="col">Attack</th>
-            <th scope="col">v1: SHA-256 hash + RSA signature, single session key</th>
-            <th scope="col">v2: ChaCha20-Poly1305 + HMAC key ratchet</th>
-          </tr>
-        </thead>
-        <tbody id="matrix-body"></tbody>
-      </table>
-    </div>
-  </section>
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button class="tab" role="tab" id="tab-live" data-tab="live" aria-controls="panel-live" aria-selected="true" aria-keyshortcuts="1" type="button">
+      <svg class="icon icon-sm" aria-hidden="true"><use href="#i-broadcast"></use></svg><span>Live run</span><kbd aria-hidden="true">1</kbd>
+    </button>
+    <button class="tab" role="tab" id="tab-compare" data-tab="compare" aria-controls="panel-compare" aria-selected="false" tabindex="-1" aria-keyshortcuts="2" type="button">
+      <svg class="icon icon-sm" aria-hidden="true"><use href="#i-shield-check"></use></svg><span>v1 vs v2</span><kbd aria-hidden="true">2</kbd>
+    </button>
+    <button class="tab" role="tab" id="tab-timeline" data-tab="timeline" aria-controls="panel-timeline" aria-selected="false" tabindex="-1" aria-keyshortcuts="3" type="button">
+      <svg class="icon icon-sm" aria-hidden="true"><use href="#i-clock-counter-clockwise"></use></svg><span>Timeline</span><kbd aria-hidden="true">3</kbd>
+    </button>
+    <button class="tab" role="tab" id="tab-lessons" data-tab="lessons" aria-controls="panel-lessons" aria-selected="false" tabindex="-1" aria-keyshortcuts="4" type="button">
+      <svg class="icon icon-sm" aria-hidden="true"><use href="#i-timer"></use></svg><span>Lessons</span><kbd aria-hidden="true">4</kbd>
+    </button>
+  </nav>
 
-  <section aria-labelledby="timeline-title">
-    <h2 id="timeline-title">Timeline</h2>
-    <div class="legend" aria-label="Legend">
-      <span class="src src-alice">alice</span>
-      <span class="src src-bob">bob</span>
-      <span class="src src-attacker">attacker</span>
-      <span class="src src-keygen">keygen</span>
-      <span class="legend-sep"></span>
-      <span class="kind-sample kind-accepted">delivered</span>
-      <span class="kind-sample kind-rejected">blocked</span>
-      <span class="kind-sample kind-exposed">read by attacker</span>
-      <span class="kind-sample kind-protected">still protected</span>
-    </div>
-    <details id="setup" class="stage-card setup-card">
-      <summary><span class="stage-title">Setup</span><span id="setup-count" class="stage-count"></span></summary>
-      <ol id="setup-lines" class="log"></ol>
-    </details>
-    <div id="stages"></div>
-    <div id="finish"></div>
-  </section>
+  <main id="main" tabindex="-1">
+    <section class="panel" role="tabpanel" id="panel-live" aria-labelledby="tab-live" tabindex="0">
+      <h2 class="visually-hidden">Live run</h2>
+      <div id="stats" class="stats" aria-label="Run statistics"></div>
+      <div class="stage-picker">
+        <div class="section-head">
+          <h3 class="section-title">Stages</h3>
+          <p class="section-hint"><kbd>J</kbd> / <kbd>K</kbd> previous / next stage</p>
+        </div>
+        <ol id="stepper" class="stepper" aria-label="Stages in this run"></ol>
+      </div>
+      <figure class="route hud" aria-labelledby="route-title">
+        <figcaption class="route-head">
+          <span id="route-title" class="route-title"></span>
+          <span id="route-status"></span>
+        </figcaption>
+        <div id="route" class="route-diagram"></div>
+        <div id="route-messages" class="route-messages"></div>
+        <p id="route-why" class="route-why"></p>
+      </figure>
+      <div class="tail">
+        <div class="section-head">
+          <h3 class="section-title">Log for this stage</h3>
+          <a class="text-link" href="#timeline" data-goto="timeline">Full timeline <svg class="icon icon-sm" aria-hidden="true"><use href="#i-arrow-right"></use></svg></a>
+        </div>
+        <ol id="stage-log" class="log"></ol>
+      </div>
+    </section>
 
-  <section aria-labelledby="timing-title">
-    <h2 id="timing-title">Lesson: timing side channels</h2>
-    <p class="section-intro">Code that does more work for some secrets than others leaks those secrets through time. These numbers were measured on this server when the demo started.</p>
-    <div class="table-scroll">
-      <table class="timing">
-        <thead>
-          <tr><th scope="col">Operation</th><th scope="col">Case A</th><th scope="col">Case B</th><th scope="col">B / A</th><th scope="col">What it shows</th></tr>
-        </thead>
-        <tbody id="timing-body"><tr><td colspan="5" class="muted">Waiting for the first measurement.</td></tr></tbody>
-      </table>
-    </div>
-  </section>
+    <section class="panel" role="tabpanel" id="panel-compare" aria-labelledby="tab-compare" tabindex="0" hidden>
+      <h2 class="panel-title">v1 vs v2, attack by attack</h2>
+      <p class="panel-intro">Same attacker, same messages, two protocols. Each cell shows what Bob logged and, for the key leak, what the attacker could read with the stolen key.</p>
+      <div id="matrix" class="matrix"></div>
+      <h3 class="section-title section-gap">What changed from v1 to v2</h3>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Protocol property comparison">
+        <table class="table">
+          <thead><tr><th scope="col">Property</th><th scope="col">v1</th><th scope="col">v2</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Handshake</th><td>RSA-signed Diffie-Hellman, group 14</td><td>Same; the signature also covers the version, so no downgrade</td></tr>
+            <tr><th scope="row">Key derivation</th><td>SHA-256(salt || shared secret)</td><td>HKDF-SHA256 bound to the handshake transcript, one key per direction</td></tr>
+            <tr><th scope="row">Encryption</th><td>XOR with a SHA-256 keystream</td><td>ChaCha20 (RFC 8439)</td></tr>
+            <tr><th scope="row">Integrity</th><td>Unkeyed SHA-256 plus an RSA signature per message</td><td>Poly1305 tag under a per-message key; header is associated data</td></tr>
+            <tr><th scope="row">Replay</th><td>Sequence number and nonce cache</td><td>Sequence number; every key is used once and deleted</td></tr>
+            <tr><th scope="row">Key compromise</th><td>One session key: a leak exposes every message</td><td>HMAC ratchet: a leak exposes later messages only</td></tr>
+            <tr><th scope="row">Deniability</th><td>Per-message signatures prove authorship</td><td>Only the handshake is signed</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
 
-  <section aria-labelledby="compare-title">
-    <h2 id="compare-title">What changed from v1 to v2</h2>
-    <div class="table-scroll">
-      <table class="compare">
-        <thead><tr><th scope="col">Property</th><th scope="col">v1</th><th scope="col">v2</th></tr></thead>
-        <tbody>
-          <tr><th scope="row">Handshake</th><td>RSA-signed Diffie-Hellman (group 14)</td><td>Same, and the signature also covers the protocol version, so it cannot be downgraded</td></tr>
-          <tr><th scope="row">Key derivation</th><td>SHA-256(salt || shared secret)</td><td>HKDF-SHA256 bound to the handshake transcript, separate keys per direction</td></tr>
-          <tr><th scope="row">Encryption</th><td>XOR with a SHA-256 keystream</td><td>ChaCha20 (RFC 8439)</td></tr>
-          <tr><th scope="row">Integrity</th><td>Unkeyed SHA-256 hash (anyone can recompute it) plus an RSA signature per message</td><td>Poly1305 tag keyed by a per-message key; header is authenticated data</td></tr>
-          <tr><th scope="row">Replay</th><td>Sequence number and nonce cache</td><td>Sequence number; keys are used once and deleted</td></tr>
-          <tr><th scope="row">Key compromise</th><td>One key per session: a leak exposes every message</td><td>HMAC chain ratchet: a leak exposes later messages only</td></tr>
-          <tr><th scope="row">Deniability</th><td>None: per-message signatures prove authorship to anyone</td><td>Better: only the handshake is signed</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-</main>
+    <section class="panel" role="tabpanel" id="panel-timeline" aria-labelledby="tab-timeline" tabindex="0" hidden>
+      <h2 class="panel-title">Timeline</h2>
+      <ul class="legend" aria-label="Legend">
+        <li><span class="src src-alice">alice</span></li>
+        <li><span class="src src-bob">bob</span></li>
+        <li><span class="src src-attacker">attacker</span></li>
+        <li><span class="src src-keygen">keygen</span></li>
+        <li class="legend-sep" aria-hidden="true"></li>
+        <li><span class="legend-kind kind-accepted">delivered</span></li>
+        <li><span class="legend-kind kind-rejected">attack blocked</span></li>
+        <li><span class="legend-kind kind-exposed">read by attacker</span></li>
+        <li><span class="legend-kind kind-protected">still locked</span></li>
+      </ul>
+      <details id="setup" class="stage-card">
+        <summary><span class="stage-name">Setup</span><span id="setup-count" class="stage-count"></span></summary>
+        <ol id="setup-lines" class="log"></ol>
+      </details>
+      <div id="stages"></div>
+      <div id="finish"></div>
+    </section>
+
+    <section class="panel" role="tabpanel" id="panel-lessons" aria-labelledby="tab-lessons" tabindex="0" hidden>
+      <h2 class="panel-title">Timing side channels</h2>
+      <p class="panel-intro">Code that does more work for some secrets than for others leaks them through time. Measured on this server when the demo last started.</p>
+      <div id="timing" class="timing-grid"></div>
+    </section>
+  </main>
+</div>
 
 <footer class="wrap page-footer">
-  <p>Source, protocol description and threat model: <a id="repo-link" href="https://github.com/anirvanbagchi/secure-messaging-protocol" rel="noopener noreferrer">github.com/anirvanbagchi/secure-messaging-protocol</a></p>
+  <p>Source, protocol description and threat model: <a class="text-link" href="https://github.com/anirvanbagchi/secure-messaging-protocol" rel="noopener noreferrer">github.com/anirvanbagchi/secure-messaging-protocol</a></p>
+  <p class="footer-meta">Fonts: Fira Sans and Fira Code (SIL OFL 1.1). Icons: Phosphor (MIT).</p>
 </footer>
+
+<dialog id="help-dialog" class="dialog hud" aria-labelledby="help-title">
+  <div class="dialog-head">
+    <h2 id="help-title" class="dialog-title">Keyboard shortcuts</h2>
+    <button id="help-close" class="btn btn-ghost btn-icon" type="button" aria-label="Close">
+      <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+    </button>
+  </div>
+  <dl class="shortcuts">
+    <div><dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></dt><dd>Live run, v1 vs v2, Timeline, Lessons</dd></div>
+    <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Move between tabs when a tab has focus</dd></div>
+    <div><dt><kbd>J</kbd> <kbd>K</kbd></dt><dd>Previous and next stage on Live run</dd></div>
+    <div><dt><kbd>R</kbd></dt><dd>Run the full demo, when a run is allowed</dd></div>
+    <div><dt><kbd>L</kbd></dt><dd>Follow the latest run live</dd></div>
+    <div><dt><kbd>C</kbd></dt><dd>Copy a link to this run and tab</dd></div>
+    <div><dt><kbd>?</kbd></dt><dd>Show this help</dd></div>
+    <div><dt><kbd>Esc</kbd></dt><dd>Close this help</dd></div>
+  </dl>
+</dialog>
 </body>
 </html>
