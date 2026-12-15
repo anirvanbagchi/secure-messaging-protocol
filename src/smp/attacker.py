@@ -107,7 +107,10 @@ def run_proxy(
             while True:
                 try:
                     payload = src.recv()
-                except channel.ChannelError:
+                except channel.ChannelClosed:
+                    break
+                except channel.ChannelError as exc:
+                    log(f"{tag} {direction} connection error {type(exc).__name__}: {exc}")
                     break
                 log(f"{tag} {direction} {describe_frame(payload)}")
                 outgoing = payload
@@ -120,7 +123,8 @@ def run_proxy(
                     if upstream and mode is AttackMode.REPLAY and _is_data(payload):
                         log(f"{tag} replaying seq={_seq_of(payload)}")
                         dst.send(payload)
-                except channel.ChannelError:
+                except channel.ChannelError as exc:
+                    log(f"{tag} {direction} connection error {type(exc).__name__}: {exc}")
                     break
         finally:
             _half_close(dst.sock)

@@ -28,7 +28,7 @@ def send_frame(sock: socket.socket, payload: bytes) -> None:
     try:
         sock.sendall(_HEADER.pack(len(payload)) + payload)
     except OSError as exc:
-        raise ChannelClosed(f"connection lost while sending: {exc}") from exc
+        raise ChannelError(f"connection error while sending: {exc}") from exc
 
 
 def _recv_exact(sock: socket.socket, count: int) -> bytes:
@@ -38,7 +38,7 @@ def _recv_exact(sock: socket.socket, count: int) -> bytes:
         try:
             chunk = sock.recv(min(remaining, 65536))
         except OSError as exc:
-            raise ChannelClosed(f"connection lost while receiving: {exc}") from exc
+            raise ChannelError(f"connection error while receiving: {exc}") from exc
         if not chunk:
             break
         chunks.append(chunk)

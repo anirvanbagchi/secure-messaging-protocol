@@ -63,7 +63,7 @@ def run_bob_connection(
             except channel.ChannelClosed:
                 break
             except channel.ChannelError as exc:
-                log(f"[{my_id}] REJECTED {type(exc).__name__}: {exc}")
+                log(f"[{my_id}] CONNECTION ERROR {type(exc).__name__}: {exc}")
                 break
             try:
                 message = session.decrypt_message(data)
