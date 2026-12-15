@@ -16,5 +16,5 @@ run() {
     echo "[keygen] done"
 }
 
-rm -f /logs/*.jsonl
+rm -f /logs/runner.json /requests/*.json /leak/*.json
 run 2>&1 | python -m smp.logtee keygen /logs

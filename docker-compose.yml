@@ -21,6 +21,8 @@ services:
       - alice-keys:/keygen/alice
       - bob-keys:/keygen/bob
       - demo-logs:/logs
+      - run-requests:/requests
+      - leaked-keys:/leak
 
   bob:
     <<: *smp
@@ -48,11 +50,16 @@ services:
       - smp-internal
     volumes:
       - demo-logs:/logs
+      - leaked-keys:/leak:ro
 
   alice:
     <<: *smp
     command: ["/app/docker/alice-demo.sh"]
-    restart: "no"
+    restart: unless-stopped
+    environment:
+      SMP_RERUN_MINUTES: "60"
+      SMP_COOLDOWN_SECONDS: "30"
+      SMP_HISTORY: "24"
     depends_on:
       keygen:
         condition: service_completed_successfully
@@ -65,15 +72,20 @@ services:
     volumes:
       - alice-keys:/keys:ro
       - demo-logs:/logs
+      - run-requests:/requests
+      - leaked-keys:/leak
 
   viewer:
     <<: *smp
-    command: ["python", "-m", "smp.viewer", "--host", "0.0.0.0", "--port", "8080", "--logs-dir", "/logs"]
+    command: ["python", "-m", "smp.viewer", "--host", "0.0.0.0", "--port", "8080", "--logs-dir", "/logs", "--requests-dir", "/requests"]
     restart: unless-stopped
     expose:
       - "8080"
+    environment:
+      SMP_COOLDOWN_SECONDS: "30"
     volumes:
       - demo-logs:/logs:ro
+      - run-requests:/requests
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3)"]
       interval: 30s
@@ -89,3 +101,5 @@ volumes:
   alice-keys:
   bob-keys:
   demo-logs:
+  run-requests:
+  leaked-keys:
