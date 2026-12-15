@@ -247,8 +247,8 @@ async function loadTiming() {
     const low = `${p.low_weight_ones} one-bits`;
     const high = `${p.high_weight_ones} one-bits`;
     document.getElementById("timing-body").replaceChildren(
-      timingRow(`Naive square-and-multiply, ${p.bits}-bit exponent`, data.modexp_naive, "low_weight_us", "high_weight_us", low, high, "Runtime grows with the number of 1 bits in the secret exponent: an RSA private key leaks through timing."),
-      timingRow("Python's built-in pow()", data.modexp_builtin, "low_weight_us", "high_weight_us", low, high, "Faster, but still not constant time. Real libraries use blinding or constant-time ladders."),
+      timingRow(`Naive square-and-multiply, ${p.bits}-bit exponent`, data.modexp_naive, "low_weight_us", "high_weight_us", low, high, "Every 1 bit costs an extra multiplication, so runtime tracks the number of 1 bits in the secret exponent. An RSA private key leaks through timing."),
+      timingRow("Python's built-in pow()", data.modexp_builtin, "low_weight_us", "high_weight_us", low, high, "CPython uses a windowed method, so the bit pattern matters much less and the gap may be lost in noise. It is still not designed to be constant time; real libraries add blinding or constant-time ladders."),
       timingRow(`Early-exit compare (${p.compare_bytes} bytes)`, data.compare_naive, "mismatch_first_byte_us", "mismatch_last_byte_us", "differs at byte 1", "differs at last byte", "Returns as soon as a byte differs, so the time reveals how many leading bytes of a MAC were correct."),
       timingRow("hmac.compare_digest", data.compare_constant_time, "mismatch_first_byte_us", "mismatch_last_byte_us", "differs at byte 1", "differs at last byte", "Constant time: a ratio near 1. This is what the protocol uses to check hashes and tags."),
     );

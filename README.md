@@ -525,12 +525,14 @@ If Cloudflare's bot protection ever challenges the uptime check, add a WAF rule 
 
 When the runner starts, it measures four things on the server and shows them on the page (`python -m smp.timing` prints the same table locally):
 
-| Measurement | What it shows | Typical result |
+| Measurement | What it shows | Measured (laptop / live server) |
 |---|---|---|
-| Naive square-and-multiply, 1024-bit exponent with 64 vs 960 one-bits | Work grows with the number of 1 bits in the secret exponent, so the key leaks through time | about 1.9× slower |
-| Python's `pow()`, same exponents | Faster, but still not constant time | about 1.15× |
-| Early-exit byte compare, mismatch at byte 1 vs byte 4096 | Response time reveals how many leading bytes of a guessed MAC were right | hundreds of × |
-| `hmac.compare_digest`, same inputs | Constant time | about 1.0× |
+| Naive square-and-multiply, 1024-bit exponent with 64 vs 960 one-bits | Every 1 bit costs an extra multiplication, so runtime tracks the secret exponent | 1.9× / 1.3× |
+| Python's `pow()`, same exponents | A windowed method hides most of the pattern, but it isn't designed to be constant time | 1.15× / 0.95× |
+| Early-exit byte compare, mismatch at byte 1 vs byte 4096 | Response time reveals how many leading bytes of a guessed MAC were right | 297× / 253× |
+| `hmac.compare_digest`, same inputs | Constant time | 1.01× / 1.00× |
+
+The numbers vary from run to run and machine to machine. The comparison results are dramatic everywhere, while the modexp gap depends on the CPU and on load.
 
 This is why the protocol checks hashes, tags and nonces with `hmac.compare_digest`, and why real RSA implementations use blinding and constant-time ladders, which this project doesn't.
 
