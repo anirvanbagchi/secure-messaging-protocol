@@ -373,15 +373,42 @@ docker run --rm smp-test
 
 ## Web viewer
 
-`python -m smp.viewer` serves one page:
+`python -m smp.viewer` serves one page in a dark "terminal HUD" style. The design system came from the UI UX Pro Max skill.
 
-- **Run buttons:** *Full demo* plus one button per attack. Each runs that attack against v1 and v2.
-- **History menu:** the last 24 runs with when, what, what triggered them (deploy, hourly, or button) and the verdict. By default the page follows the latest run live.
-- **v1 vs v2 matrix:** for each attack, both versions' status, what Bob logged, and for the key leak what the attacker could decrypt, with a one-line reason.
-- **Timeline:** one card per stage, with Alice, Bob and the attacker's lines interleaved. Delivered messages are green, blocked ones red, text the attacker could read is red, and messages that stayed locked are green.
-- **Timing lesson** (see [below](#lesson-timing-side-channels)) and a **v1/v2 property table**.
+**Controls, always visible:**
+- *Full demo* plus one button per attack. Each runs that attack against v1 and v2.
+- A menu of the last 24 runs. By default it follows the latest run live.
+- Copy link, and a keyboard-shortcut help dialog.
 
-It refreshes every 2 seconds while a run is live, and every 10 seconds otherwise.
+**Tabs** (each has its own link, e.g. `/?run=<id>#compare`):
+
+| Tab | What it shows |
+|---|---|
+| **Live run** | Stats tiles (history, delivered, blocked, how much each version exposed after the key leak, next run). A 12-step stage picker. A route diagram of Alice → attacker → Bob, with the attacker's action and a packet animation during live stages, plus per-message results. The log for the selected stage. |
+| **v1 vs v2** | Each attack side by side for both protocols, with a short reason, and the property table |
+| **Timeline** | Every stage's full interleaved log |
+| **Lessons** | The timing side-channel measurements as cards with bar charts |
+
+Colours carry meaning, and every status also has an icon and text, so colour is never the only signal:
+
+| Colour | Meaning |
+|---|---|
+| Green | Delivered, or still locked |
+| Amber | An attack was detected and blocked |
+| Red | The attacker could read the text, or a stage failed |
+
+**Shortcuts:** `1` to `4` switch tabs, `←` and `→` move between tabs, `J` and `K` step through stages, `R` runs the full demo, `L` follows the latest run, `C` copies the link, and `?` opens help.
+
+**Accessibility:**
+- A skip link, and tabs that follow the standard ARIA pattern.
+- One atomic status region, so screen readers announce one message at a time.
+- Visible focus rings and 44px touch targets.
+- WCAG AA contrast on every text and background pair (the lowest is 5.3:1).
+- Animations turn off when `prefers-reduced-motion` is set, and the layout reflows at small widths.
+
+**Polling:** it refreshes every 2 seconds while a run is live and every 10 seconds otherwise, and pauses while the tab is hidden.
+
+**Assets:** Fira Sans and Fira Code (SIL Open Font License 1.1; licence files in `src/smp/viewer_static/fonts/`) and Phosphor icons (MIT, `LICENSE-phosphor-icons.txt`) are served from the viewer itself, inlined as an SVG sprite. Nothing loads from a third party, so the CSP stays `'self'`-only.
 
 ### Data flow
 
@@ -409,7 +436,7 @@ Each container's script pipes its output through `python -m smp.logtee <name> /l
 Every response, including 404s and 405s, carries the six headers securityheaders.com grades:
 
 - `Strict-Transport-Security` (2 years)
-- a strict `Content-Security-Policy` with no `unsafe-inline` or `unsafe-eval`
+- a strict `Content-Security-Policy` (same-origin scripts, styles and fonts only) with no `unsafe-inline` or `unsafe-eval`
 - `X-Frame-Options: DENY`
 - `X-Content-Type-Options: nosniff`
 - `Referrer-Policy: no-referrer`
