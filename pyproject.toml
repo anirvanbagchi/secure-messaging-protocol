@@ -29,7 +29,7 @@ smp = "smp.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-smp = ["viewer_static/*"]
+smp = ["viewer_static/*", "viewer_static/fonts/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

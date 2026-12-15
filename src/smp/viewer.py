@@ -26,11 +26,15 @@ _STATIC = {
     "/index.html": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/app.css": ("app.css", "text/css; charset=utf-8"),
+    "/fonts/fira-code.woff2": ("fonts/fira-code.woff2", "font/woff2"),
+    "/fonts/fira-sans-400.woff2": ("fonts/fira-sans-400.woff2", "font/woff2"),
+    "/fonts/fira-sans-500.woff2": ("fonts/fira-sans-500.woff2", "font/woff2"),
+    "/fonts/fira-sans-600.woff2": ("fonts/fira-sans-600.woff2", "font/woff2"),
 }
 
 SECURITY_HEADERS = {
     "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
-    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "X-Frame-Options": "DENY",
@@ -42,7 +46,7 @@ SECURITY_HEADERS = {
 
 
 def _static(name: str) -> bytes:
-    return resources.files("smp").joinpath("viewer_static", name).read_bytes()
+    return resources.files("smp").joinpath("viewer_static", *name.split("/")).read_bytes()
 
 
 def _public_run(run: dict[str, Any]) -> dict[str, Any]:
@@ -167,7 +171,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.OK, data if isinstance(data, dict) else {"available": False}, head)
         elif path in _STATIC:
             name, content_type = _STATIC[path]
-            self._send(HTTPStatus.OK, _static(name), content_type, cache="no-cache", head=head)
+            cache = "public, max-age=2592000" if content_type == "font/woff2" else "no-cache"
+            self._send(HTTPStatus.OK, _static(name), content_type, cache=cache, head=head)
         else:
             self._send(HTTPStatus.NOT_FOUND, b"not found\n", "text/plain; charset=utf-8", head=head)
 
