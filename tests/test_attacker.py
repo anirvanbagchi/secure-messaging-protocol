@@ -1,10 +1,6 @@
 import json
 import threading
 
-import pytest
-
-pytest.importorskip("smp.protocol", exc_type=ImportError)
-
 from smp import attacker, channel, protocol
 from smp.attacker import AttackMode
 from smp.cli import run_alice, run_bob_connection

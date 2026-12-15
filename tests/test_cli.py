@@ -4,8 +4,6 @@ import threading
 
 import pytest
 
-pytest.importorskip("smp.protocol", exc_type=ImportError)
-
 from smp import channel, cli
 
 
