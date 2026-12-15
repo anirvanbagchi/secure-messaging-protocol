@@ -9,7 +9,7 @@ RUN groupadd --system --gid 10001 smp \
     && chown smp:smp /keys /keygen/alice /keygen/bob \
     && chmod 700 /keys /keygen/alice /keygen/bob
 WORKDIR /app
-COPY pyproject.toml ./
+COPY pyproject.toml README.md ./
 COPY src ./src
 RUN pip install . && rm -rf build src/*.egg-info
 
