@@ -20,6 +20,7 @@ services:
     volumes:
       - alice-keys:/keygen/alice
       - bob-keys:/keygen/bob
+      - demo-logs:/logs
 
   bob:
     <<: *smp
@@ -32,15 +33,21 @@ services:
       - smp-internal
     volumes:
       - bob-keys:/keys:ro
+      - demo-logs:/logs
 
   attacker:
     <<: *smp
     command: ["/app/docker/attacker.sh"]
     restart: unless-stopped
     depends_on:
-      - bob
+      keygen:
+        condition: service_completed_successfully
+      bob:
+        condition: service_started
     networks:
       - smp-internal
+    volumes:
+      - demo-logs:/logs
 
   alice:
     <<: *smp
@@ -57,6 +64,22 @@ services:
       - smp-internal
     volumes:
       - alice-keys:/keys:ro
+      - demo-logs:/logs
+
+  viewer:
+    <<: *smp
+    command: ["python", "-m", "smp.viewer", "--host", "0.0.0.0", "--port", "8080", "--logs-dir", "/logs"]
+    restart: unless-stopped
+    expose:
+      - "8080"
+    volumes:
+      - demo-logs:/logs:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
 
 networks:
   smp-internal:
@@ -65,3 +88,4 @@ networks:
 volumes:
   alice-keys:
   bob-keys:
+  demo-logs:

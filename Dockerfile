@@ -5,9 +5,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 RUN groupadd --system --gid 10001 smp \
     && useradd --system --uid 10001 --gid smp --home-dir /home/smp --create-home --shell /usr/sbin/nologin smp \
-    && mkdir -p /keys /keygen/alice /keygen/bob \
-    && chown smp:smp /keys /keygen/alice /keygen/bob \
-    && chmod 700 /keys /keygen/alice /keygen/bob
+    && mkdir -p /keys /keygen/alice /keygen/bob /logs \
+    && chown smp:smp /keys /keygen/alice /keygen/bob /logs \
+    && chmod 700 /keys /keygen/alice /keygen/bob \
+    && chmod 755 /logs
 WORKDIR /app
 COPY pyproject.toml README.md ./
 COPY src ./src
