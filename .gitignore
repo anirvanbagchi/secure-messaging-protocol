@@ -11,3 +11,4 @@ venv/
 keys/
 *.priv.json
 .DS_Store
+/secure-password-manager/
