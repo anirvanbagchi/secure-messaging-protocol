@@ -318,7 +318,8 @@ def connect(host: str = HOST, port: int = DEFAULT_BOB_PORT, timeout: float = 10.
 
 - Each frame is a 4-byte big-endian unsigned length followed by the payload. Empty payloads are allowed.
 - `send_frame` raises `FramingError` if `len(payload) > MAX_FRAME_SIZE`. It uses `sendall`.
-- `recv_frame` raises `ChannelClosed` on a clean EOF before any header byte, and `FramingError` on EOF mid-header, EOF mid-payload, or a declared length over `MAX_FRAME_SIZE`.
+- `recv_frame` raises `ChannelClosed` only on a clean EOF before any header byte. It raises `FramingError` on EOF mid-header, EOF mid-payload, or a declared length over `MAX_FRAME_SIZE`.
+- Any `OSError` from the socket (for example a connection reset or a broken pipe) is raised as a plain `ChannelError`, never as `ChannelClosed`, so callers can tell a real failure from a normal end of stream.
 - `listen` binds with `SO_REUSEADDR` and calls `listen()`. Port `0` must work, and callers read the real port from `getsockname()[1]`.
 - `connect` retries the connection until `timeout` expires, then raises `ChannelError`. This lets the demo start processes in any order. After connecting, the socket is blocking with no timeout.
 - `Channel.close()` is idempotent.
@@ -341,6 +342,7 @@ def run_proxy(server_sock: socket.socket, target_host: str, target_port: int, mo
 - `describe_frame` returns a one-line summary for logs, for example `hello from alice dh_public=1f3a...(512 hex)` or `data from alice seq=2 ciphertext=9c01...(11 bytes)`. Non-JSON payloads produce `raw <n> bytes`.
 - `tamper_frame`: if the payload is a JSON `data` message, it XORs the first ciphertext byte with `0x01` (a 1-bit flip). With `recompute_hash=True` it also replaces `hash` with `protocol.compute_hash(...)`. It re-serializes with `protocol.canonical_bytes`. Any other payload (hello, non-JSON, empty ciphertext) is returned unchanged.
 - `run_proxy` accepts **exactly one** client connection on `server_sock`, connects to `target_host:target_port`, and relays frames in both directions using one thread per direction. It returns once both directions finish. When one side hits `ChannelClosed`, it calls `shutdown(SHUT_WR)` on the other side so EOF propagates.
+  - A `ChannelError` other than `ChannelClosed` on either side is logged as `[attacker:<mode>] <direction> connection error <ExceptionClassName>: <message>`.
   - Every relayed frame is logged as `[attacker:<mode>] <direction> <describe_frame>`, where direction is `client->server` or `server->client`.
   - `passive`: forwards everything unchanged.
   - `tamper`: forwards hellos unchanged and passes client->server data frames through `tamper_frame`. Logs `[attacker:tamper] modified ciphertext of seq=<n>` (adding ` and recomputed hash` when that applies).
@@ -364,7 +366,8 @@ def main(argv: list[str] | None = None) -> int: ...
 - `run_bob_connection` accepts one connection and runs `handshake_responder`, then loops on `recv` until `ChannelClosed`. It returns the accepted messages. It logs exactly:
   - `[bob] handshake complete with <peer> (session <session_id>)`
   - `[bob] ACCEPTED seq=<n> from <peer>: <plaintext utf-8, errors="replace">`
-  - `[bob] REJECTED <ExceptionClassName>: <message>`. It continues reading after a rejection.
+  - `[bob] REJECTED <ExceptionClassName>: <message>` for a `ProtocolError`. It continues reading after a rejection.
+  - `[bob] CONNECTION ERROR <ExceptionClassName>: <message>` for a `ChannelError` other than `ChannelClosed`. It then stops reading from that connection.
   - `[bob] HANDSHAKE FAILED <ExceptionClassName>: <message>`. It then closes the connection and returns `[]`.
 - `run_alice` connects, runs `handshake_initiator`, then sends each message with `encrypt_message`. It logs `[alice] handshake complete with <peer> (session <id>)` and `[alice] sent seq=<n>: <text>`, then closes.
 
@@ -374,9 +377,10 @@ def main(argv: list[str] | None = None) -> int: ...
 smp keygen   --name NAME [--bits 2048] [--keys-dir keys]
 smp bob      [--host 127.0.0.1] [--port 9000] [--keys-dir keys] [--name bob] [--peer alice] [--once]
 smp alice    [--host 127.0.0.1] [--port 9000] [--keys-dir keys] [--name alice] [--peer bob] -m TEXT [-m TEXT ...]
-smp attacker --mode {passive,tamper,replay} [--host 127.0.0.1] [--listen-port 9001] [--target-port 9000] [--recompute-hash] [--once]
+smp attacker --mode {passive,tamper,replay} [--host 127.0.0.1] [--listen-port 9001] [--target-host HOST] [--target-port 9000] [--recompute-hash] [--once]
 ```
 
+- `--host` is the address the attacker listens on. `--target-host` is where it forwards to, and defaults to `--host`.
 - `bob` and `attacker` serve connections in a loop, or exactly one with `--once`. Each prints `[bob] listening on <host>:<port>` or `[attacker:<mode>] listening on <host>:<port> -> <host>:<target>` before accepting.
 - `main` returns 0 on success, 1 on a handled error (missing key file, `ChannelError`, `ProtocolError`), and 2 on usage errors (argparse default). It must flush output so lines show up promptly when piped (`print(..., flush=True)`).
 
@@ -397,3 +401,12 @@ Expected results:
 - **Passive**: Bob accepts both messages. The attacker log shows only ciphertext.
 - **Tamper**: Bob prints `REJECTED HashMismatchError: ...` for every data message. With `--recompute-hash` he prints `REJECTED BadSignatureError: ...` instead.
 - **Replay**: Bob prints `ACCEPTED seq=1`, then `REJECTED ReplayError: ...`, then `ACCEPTED seq=2`, then `REJECTED ReplayError: ...`.
+
+---
+
+## 9. Changes made during integration
+
+- Section 5: socket errors now raise `ChannelError` instead of `ChannelClosed`. Before this change, a connection reset looked identical to a normal close.
+- Section 6: the attacker proxy logs connection errors instead of dropping them silently.
+- Section 7: Bob logs socket failures as `CONNECTION ERROR`, not `REJECTED`. `smp attacker` gained `--target-host` so it can forward to another container.
+- Tests: `tests/test_attacker.py` and `tests/test_cli.py` no longer use `pytest.importorskip`. A broken import now fails the run instead of skipping it.
