@@ -6,6 +6,8 @@ build-backend = "setuptools.build_meta"
 name = "secure-messaging-protocol"
 version = "0.1.0"
 description = "Educational secure messaging protocol with hand-rolled RSA and Diffie-Hellman"
+readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.11"
 dependencies = []
 
