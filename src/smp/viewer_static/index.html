@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secure messaging protocol: live attack demo</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header class="page-header">
+  <div class="wrap">
+    <p class="eyebrow">secure-messaging-protocol</p>
+    <h1>Live attack demo</h1>
+    <p class="lede">Alice sends signed, encrypted messages to Bob. An attacker sits between them and tries to read, tamper with, and replay the traffic. This page shows what each party logged during the most recent deploy.</p>
+    <p class="warning" role="note"><strong>For learning only.</strong> The RSA, Diffie-Hellman and protocol code are hand-rolled and unaudited. This page is a read-only view of logs; the protocol itself is not reachable from the internet.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="status-bar" aria-live="polite">
+    <span id="verdict" class="pill pill-waiting">Loading</span>
+    <span id="verdict-text" class="status-text">Fetching the latest run.</span>
+    <span id="updated" class="status-meta"></span>
+  </section>
+
+  <section aria-labelledby="scoreboard-title">
+    <h2 id="scoreboard-title">Scoreboard</h2>
+    <div class="table-scroll">
+      <table class="scoreboard">
+        <thead>
+          <tr><th scope="col">Stage</th><th scope="col">Expected at Bob</th><th scope="col">Observed at Bob</th><th scope="col">Result</th></tr>
+        </thead>
+        <tbody id="scoreboard-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="timeline-title">
+    <h2 id="timeline-title">Timeline</h2>
+    <div class="legend" aria-label="Legend">
+      <span class="src src-alice">alice</span>
+      <span class="src src-bob">bob</span>
+      <span class="src src-attacker">attacker</span>
+      <span class="src src-keygen">keygen</span>
+      <span class="legend-sep"></span>
+      <span class="kind-sample kind-accepted">delivered</span>
+      <span class="kind-sample kind-rejected">blocked</span>
+      <span class="kind-sample kind-attack">attack action</span>
+    </div>
+    <details id="setup" class="stage-card setup-card">
+      <summary><span class="stage-title">Setup: fresh keys and services starting</span><span id="setup-count" class="stage-count"></span></summary>
+      <ol id="setup-lines" class="log"></ol>
+    </details>
+    <div id="stages"></div>
+    <div id="finish"></div>
+  </section>
+</main>
+
+<footer class="wrap page-footer">
+  <p>Source, protocol description and threat model: <a id="repo-link" href="https://github.com/anirvanbagchi/secure-messaging-protocol" rel="noopener noreferrer">github.com/anirvanbagchi/secure-messaging-protocol</a></p>
+</footer>
+</body>
+</html>
