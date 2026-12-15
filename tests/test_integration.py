@@ -31,7 +31,7 @@ class Recorder:
             return [line for line in self.lines if needle in line]
 
 
-def _run_exchange(alice_keys, bob_keys, mode: AttackMode | None, recompute_hash: bool = False):
+def _run_exchange(alice_keys, bob_keys, mode: AttackMode | None, recompute_hash: bool = False, version: int = 1, messages=MESSAGES, leak_after=None, leak_dir=None):
     alice_pub, alice_priv = alice_keys
     bob_pub, bob_priv = bob_keys
     bob_log, attacker_log, alice_log = Recorder(), Recorder(), Recorder()
@@ -51,14 +51,14 @@ def _run_exchange(alice_keys, bob_keys, mode: AttackMode | None, recompute_hash:
         threads.append(
             threading.Thread(
                 target=run_proxy,
-                args=(attacker_sock, channel.HOST, bob_port, mode, recompute_hash, attacker_log),
+                args=(attacker_sock, channel.HOST, bob_port, mode, recompute_hash, attacker_log, leak_dir),
                 daemon=True,
             )
         )
     for thread in threads:
         thread.start()
     try:
-        cli.run_alice(channel.HOST, target_port, alice_priv, bob_pub, MESSAGES, log=alice_log)
+        cli.run_alice(channel.HOST, target_port, alice_priv, bob_pub, messages, log=alice_log, version=version, leak_after=leak_after, leak_dir=leak_dir)
         for thread in threads:
             thread.join(timeout=20)
             assert not thread.is_alive()
@@ -284,3 +284,55 @@ def test_cli_missing_keys_is_a_clean_error(tmp_path):
     out, _ = proc.communicate(timeout=30)
     assert proc.returncode == 1
     assert out.startswith("error: missing file")
+
+
+def _outcomes(bob_log):
+    return [line.split("] ", 1)[1].split(":")[0] for line in bob_log.lines if " ACCEPTED " in line or " REJECTED " in line]
+
+
+@pytest.mark.parametrize(
+    ("mode", "recompute", "expected"),
+    [
+        (None, False, ["ACCEPTED seq=1 from alice", "ACCEPTED seq=2 from alice"]),
+        (AttackMode.PASSIVE, False, ["ACCEPTED seq=1 from alice", "ACCEPTED seq=2 from alice"]),
+        (AttackMode.TAMPER, False, ["REJECTED TagMismatchError", "REJECTED TagMismatchError"]),
+        (AttackMode.TAMPER, True, ["REJECTED TagMismatchError", "REJECTED TagMismatchError"]),
+        (AttackMode.REPLAY, False, ["ACCEPTED seq=1 from alice", "REJECTED ReplayError", "ACCEPTED seq=2 from alice", "REJECTED ReplayError"]),
+    ],
+)
+def test_v2_attack_outcomes(alice_keys, bob_keys, mode, recompute, expected):
+    _, bob_log, attacker_log, alice_log = _run_exchange(alice_keys, bob_keys, mode, recompute, version=2)
+    assert _outcomes(bob_log) == expected
+    assert bob_log.matching("(v2, session")
+    assert alice_log.matching("(v2, session")
+    if mode is AttackMode.TAMPER and recompute:
+        assert len(attacker_log.matching("forged a tag without the key")) == 2
+    joined = "\n".join(attacker_log.lines)
+    for plaintext in MESSAGES:
+        assert plaintext.decode() not in joined
+
+
+def test_v1_still_negotiated_by_default(alice_keys, bob_keys):
+    _, bob_log, _, _ = _run_exchange(alice_keys, bob_keys, None)
+    assert bob_log.matching("(v1, session")
+
+
+@pytest.mark.parametrize(("version", "expected"), [(1, ["DECRYPTED"] * 4), (2, ["LOCKED", "LOCKED", "DECRYPTED", "DECRYPTED"])])
+def test_recorded_traffic_with_leaked_key(tmp_path, alice_keys, bob_keys, version, expected):
+    messages = [f"secret {i}".encode() for i in range(1, 5)]
+    accepted, bob_log, attacker_log, alice_log = _run_exchange(
+        alice_keys, bob_keys, AttackMode.RECORD, version=version, messages=messages, leak_after=2, leak_dir=tmp_path
+    )
+    assert [m.plaintext for m in accepted] == messages
+    assert alice_log.matching("SIMULATED COMPROMISE")
+    statuses = [line.split(" ")[2].rstrip(":") for line in attacker_log.lines if " seq=" in line and ("DECRYPTED" in line or "LOCKED" in line)]
+    assert statuses == expected
+    decrypted = [line for line in attacker_log.lines if "DECRYPTED" in line]
+    for message in messages[4 - len(decrypted):]:
+        assert any(message.decode() in line for line in decrypted)
+
+
+def test_record_without_leak_reveals_nothing(tmp_path, alice_keys, bob_keys):
+    _, _, attacker_log, _ = _run_exchange(alice_keys, bob_keys, AttackMode.RECORD, version=2, leak_dir=tmp_path)
+    assert attacker_log.matching("no leaked key")
+    assert not attacker_log.matching("DECRYPTED")

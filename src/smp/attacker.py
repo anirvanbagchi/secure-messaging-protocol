@@ -1,16 +1,19 @@
+import hashlib
 import json
 import socket
 import threading
 from enum import Enum
+from pathlib import Path
 from typing import Callable
 
-from smp import channel, protocol
+from smp import channel, leak, protocol, protocol_v2
 
 
 class AttackMode(str, Enum):
     PASSIVE = "passive"
     TAMPER = "tamper"
     REPLAY = "replay"
+    RECORD = "record"
 
 
 def _parse(payload: bytes) -> dict | None:
@@ -43,7 +46,8 @@ def describe_frame(payload: bytes) -> str:
             shown = f"{ciphertext[:8]}...({len(ciphertext) // 2} bytes)"
         else:
             shown = repr(ciphertext)
-        return f"data from {sender} seq={obj.get('seq')} ciphertext={shown}"
+        label = "data v2" if obj.get("version") == 2 else "data"
+        return f"{label} from {sender} seq={obj.get('seq')} ciphertext={shown}"
     return f"raw {len(payload)} bytes"
 
 
@@ -62,7 +66,10 @@ def tamper_frame(payload: bytes, recompute_hash: bool = False) -> bytes:
         return payload
     raw[0] ^= 0x01
     obj["ciphertext"] = bytes(raw).hex()
-    if recompute_hash:
+    if recompute_hash and obj.get("version") == 2 and isinstance(obj.get("tag"), str):
+        header = {key: obj.get(key) for key in ("type", "version", "session", "sender", "seq")}
+        obj["tag"] = hashlib.sha256(protocol.canonical_bytes(header) + bytes(raw)).hexdigest()[:32]
+    elif recompute_hash:
         obj["hash"] = protocol.compute_hash(obj)
     return protocol.canonical_bytes(obj)
 
@@ -75,6 +82,43 @@ def _seq_of(payload: bytes) -> object:
 def _is_data(payload: bytes) -> bool:
     obj = _parse(payload)
     return obj is not None and obj.get("type") == "data"
+
+
+def _version_of(payload: bytes) -> object:
+    obj = _parse(payload)
+    return obj.get("version") if obj else None
+
+
+def _session_of(frames: list[bytes]) -> str | None:
+    for frame in frames:
+        obj = _parse(frame)
+        if obj and isinstance(obj.get("session"), str):
+            return obj["session"]
+    return None
+
+
+def analyze_recording(frames: list[bytes], leak_dir: Path, tag: str, log: Callable[[str], None], timeout: float = 5.0) -> list[leak.LeakResult]:
+    session = _session_of(frames)
+    if session is None:
+        log(f"{tag} recorded no data frames")
+        return []
+    log(f"{tag} recorded {len(frames)} data frames from session {session}; waiting for a leaked key")
+    try:
+        found = leak.wait_for_leak(leak_dir, session, timeout=timeout)
+    except ValueError:
+        found = None
+    if found is None:
+        log(f"{tag} no leaked key for this session; the recorded ciphertext stays unreadable")
+        return []
+    log(f"{tag} got {found.describe()}")
+    results = leak.decrypt_with_leak(found, frames)
+    for result in results:
+        if result.plaintext is not None:
+            text = result.plaintext.decode("utf-8", errors="replace")
+            log(f"{tag} seq={result.seq} {result.status}: {text} ({result.reason})")
+        else:
+            log(f"{tag} seq={result.seq} {result.status}: {result.reason}")
+    return results
 
 
 def _half_close(sock: socket.socket) -> None:
@@ -91,6 +135,7 @@ def run_proxy(
     mode: AttackMode,
     recompute_hash: bool = False,
     log: Callable[[str], None] = print,
+    leak_dir: Path | None = None,
 ) -> None:
     mode = AttackMode(mode)
     tag = f"[attacker:{mode.value}]"
@@ -100,6 +145,8 @@ def run_proxy(
     except channel.ChannelError:
         client.close()
         raise
+
+    recorded: list[bytes] = []
 
     def pump(src: channel.Channel, dst: channel.Channel, direction: str) -> None:
         upstream = direction == "client->server"
@@ -114,9 +161,16 @@ def run_proxy(
                     break
                 log(f"{tag} {direction} {describe_frame(payload)}")
                 outgoing = payload
+                if upstream and mode is AttackMode.RECORD and _is_data(payload):
+                    recorded.append(payload)
                 if upstream and mode is AttackMode.TAMPER and _is_data(payload):
                     outgoing = tamper_frame(payload, recompute_hash)
-                    suffix = " and recomputed hash" if recompute_hash else ""
+                    if not recompute_hash:
+                        suffix = ""
+                    elif _version_of(payload) == 2:
+                        suffix = " and forged a tag without the key"
+                    else:
+                        suffix = " and recomputed hash"
                     log(f"{tag} modified ciphertext of seq={_seq_of(payload)}{suffix}")
                 try:
                     dst.send(outgoing)
@@ -139,3 +193,5 @@ def run_proxy(
         thread.join()
     client.close()
     server.close()
+    if mode is AttackMode.RECORD and leak_dir is not None:
+        analyze_recording(recorded, Path(leak_dir), tag, log)

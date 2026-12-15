@@ -6,8 +6,8 @@ import sys
 from pathlib import Path
 from typing import Callable
 
-from smp import attacker, channel, rsa
-from smp.protocol import ProtocolError, ReceivedMessage, handshake_initiator, handshake_responder
+from smp import attacker, channel, leak, protocol, protocol_v2, rsa
+from smp.protocol import ProtocolError, ReceivedMessage
 from smp.rsa import RSAPrivateKey, RSAPublicKey
 
 
@@ -41,6 +41,10 @@ def _text(data: bytes) -> str:
     return data.decode("utf-8", errors="replace")
 
 
+def _version(session: object) -> int:
+    return protocol_v2.PROTOCOL_VERSION if isinstance(session, protocol_v2.SessionV2) else protocol.PROTOCOL_VERSION
+
+
 def run_bob_connection(
     server_sock: socket.socket,
     my_private: RSAPrivateKey,
@@ -52,11 +56,19 @@ def run_bob_connection(
     accepted: list[ReceivedMessage] = []
     with channel.accept(server_sock) as conn:
         try:
-            session = handshake_responder(conn.send, conn.recv, my_id, my_private, peer_id, peer_public)
+            first = conn.recv()
+            version = protocol_v2.frame_version(first)
+            module = protocol_v2 if version == protocol_v2.PROTOCOL_VERSION else protocol
+            pending = [first]
+
+            def recv() -> bytes:
+                return pending.pop() if pending else conn.recv()
+
+            session = module.handshake_responder(conn.send, recv, my_id, my_private, peer_id, peer_public)
         except (ProtocolError, channel.ChannelError) as exc:
             log(f"[{my_id}] HANDSHAKE FAILED {type(exc).__name__}: {exc}")
             return []
-        log(f"[{my_id}] handshake complete with {peer_id} (session {session.session_id})")
+        log(f"[{my_id}] handshake complete with {peer_id} (v{_version(session)}, session {session.session_id})")
         while True:
             try:
                 data = conn.recv()
@@ -84,13 +96,21 @@ def run_alice(
     my_id: str = "alice",
     peer_id: str = "bob",
     log: Callable[[str], None] = print,
+    version: int = 1,
+    leak_after: int | None = None,
+    leak_dir: Path | None = None,
 ) -> None:
+    module = protocol_v2 if version == protocol_v2.PROTOCOL_VERSION else protocol
     with channel.connect(host, port) as conn:
-        session = handshake_initiator(conn.send, conn.recv, my_id, my_private, peer_id, peer_public)
-        log(f"[{my_id}] handshake complete with {peer_id} (session {session.session_id})")
+        session = module.handshake_initiator(conn.send, conn.recv, my_id, my_private, peer_id, peer_public)
+        log(f"[{my_id}] handshake complete with {peer_id} (v{_version(session)}, session {session.session_id})")
         for plaintext in messages:
             conn.send(session.encrypt_message(plaintext))
             log(f"[{my_id}] sent seq={session.send_seq}: {_text(plaintext)}")
+            if leak_after is not None and leak_dir is not None and session.send_seq == leak_after:
+                leaked = leak.leak_from_session(session, my_id, leak_after)
+                leak.write_leak(Path(leak_dir), leaked)
+                log(f"[{my_id}] SIMULATED COMPROMISE: {leaked.describe()}")
 
 
 def _flush_print(line: str) -> None:
@@ -129,7 +149,11 @@ def _cmd_alice(args: argparse.Namespace) -> int:
     my_private = load_private_key(keys_dir, args.name)
     peer_public = load_public_key(keys_dir, args.peer)
     messages = [text.encode("utf-8") for text in args.message]
-    run_alice(args.host, args.port, my_private, peer_public, messages, args.name, args.peer, _flush_print)
+    leak_dir = Path(args.leak_dir) if args.leak_dir else None
+    run_alice(
+        args.host, args.port, my_private, peer_public, messages, args.name, args.peer, _flush_print,
+        version=args.protocol_version, leak_after=args.leak_after, leak_dir=leak_dir,
+    )
     return 0
 
 
@@ -143,7 +167,8 @@ def _cmd_attacker(args: argparse.Namespace) -> int:
             f" -> {target_host}:{args.target_port}"
         )
         while True:
-            attacker.run_proxy(server_sock, target_host, args.target_port, mode, args.recompute_hash, _flush_print)
+            leak_dir = Path(args.leak_dir) if args.leak_dir else None
+            attacker.run_proxy(server_sock, target_host, args.target_port, mode, args.recompute_hash, _flush_print, leak_dir)
             if args.once:
                 break
             _flush_print(f"[attacker:{mode.value}] connection finished, waiting for the next one")
@@ -178,6 +203,9 @@ def _build_parser() -> argparse.ArgumentParser:
     alice.add_argument("--name", default="alice")
     alice.add_argument("--peer", default="bob")
     alice.add_argument("-m", "--message", action="append", required=True, metavar="TEXT")
+    alice.add_argument("--protocol-version", type=int, choices=[1, 2], default=1)
+    alice.add_argument("--leak-after", type=int, default=None, metavar="N")
+    alice.add_argument("--leak-dir", default=None)
     alice.set_defaults(func=_cmd_alice)
 
     atk = sub.add_parser("attacker", help="run a man-in-the-middle proxy")
@@ -187,6 +215,7 @@ def _build_parser() -> argparse.ArgumentParser:
     atk.add_argument("--target-host", default=None)
     atk.add_argument("--target-port", type=int, default=channel.DEFAULT_BOB_PORT)
     atk.add_argument("--recompute-hash", action="store_true")
+    atk.add_argument("--leak-dir", default=None)
     atk.add_argument("--once", action="store_true")
     atk.set_defaults(func=_cmd_attacker)
     return parser
