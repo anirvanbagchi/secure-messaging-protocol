@@ -9,6 +9,14 @@ description = "Educational secure messaging protocol with hand-rolled RSA and Di
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"
+classifiers = [
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Topic :: Education",
+]
 dependencies = []
 
 [project.optional-dependencies]
