@@ -135,14 +135,15 @@ def _cmd_alice(args: argparse.Namespace) -> int:
 
 def _cmd_attacker(args: argparse.Namespace) -> int:
     mode = attacker.AttackMode(args.mode)
+    target_host = args.target_host or args.host
     server_sock = channel.listen(args.host, args.listen_port)
     try:
         _flush_print(
             f"[attacker:{mode.value}] listening on {args.host}:{server_sock.getsockname()[1]}"
-            f" -> {args.host}:{args.target_port}"
+            f" -> {target_host}:{args.target_port}"
         )
         while True:
-            attacker.run_proxy(server_sock, args.host, args.target_port, mode, args.recompute_hash, _flush_print)
+            attacker.run_proxy(server_sock, target_host, args.target_port, mode, args.recompute_hash, _flush_print)
             if args.once:
                 break
             _flush_print(f"[attacker:{mode.value}] connection finished, waiting for the next one")
@@ -183,6 +184,7 @@ def _build_parser() -> argparse.ArgumentParser:
     atk.add_argument("--mode", required=True, choices=[m.value for m in attacker.AttackMode])
     atk.add_argument("--host", default=channel.HOST)
     atk.add_argument("--listen-port", type=int, default=channel.DEFAULT_ATTACKER_PORT)
+    atk.add_argument("--target-host", default=None)
     atk.add_argument("--target-port", type=int, default=channel.DEFAULT_BOB_PORT)
     atk.add_argument("--recompute-hash", action="store_true")
     atk.add_argument("--once", action="store_true")
